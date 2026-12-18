@@ -124,6 +124,34 @@ def test_different_text_with_same_title_is_not_a_cache_hit(
     assert pipeline.calls == 2
 
 
+def test_no_cache_header_forces_fresh_analysis(client: TestClient, pipeline: PipelineStub) -> None:
+    """`Cache-Control: no-cache` skips the cached result, and the fresh one is cached."""
+    client.post("/analyze", json=PAYLOAD)
+    response = client.post("/analyze", json=PAYLOAD, headers={"Cache-Control": "no-cache"})
+    assert response.status_code == 200
+    assert pipeline.calls == 2
+    client.post("/analyze", json=PAYLOAD)
+    assert pipeline.calls == 2
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        (None, False),
+        ("", False),
+        ("no-cache", True),
+        ("No-Cache", True),
+        ("max-age=0, no-cache", True),
+        ('no-cache="set-cookie"', True),
+        ("max-age=0", False),
+        ("no-store", False),
+        ("no-cache-please", False),
+    ],
+)
+def test_bypasses_cache_parses_directives(header: str | None, expected: bool) -> None:
+    assert endpoints.bypasses_cache(header) is expected
+
+
 def test_degraded_results_are_not_cached(client: TestClient, pipeline: PipelineStub) -> None:
     pipeline.degraded = True
     client.post("/analyze", json=PAYLOAD)
