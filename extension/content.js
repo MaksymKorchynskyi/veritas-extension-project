@@ -237,15 +237,21 @@ if (window.__VERITAS_LOADED__) {
      * Each target element (found by its `data-veritas-id`) gets its content wrapped in a
      * `<span class="veritas-highlight">`. The children are moved, not copied, so the
      * page's own references and event listeners keep working. The span stores the
-     * highlight in `data-*` attributes for the tooltip. Its colors are inline
-     * `!important` declarations so that the page's CSS cannot override them.
+     * highlight in `data-*` attributes for the tooltip, and `data-veritas-index` holds the
+     * highlight's position in `highlights`: the popup navigator and the click handler
+     * address highlights by that index. Colors are inline `!important` declarations so
+     * that the page's CSS cannot override them.
      *
-     * Not idempotent: applying the same highlights twice nests the spans.
+     * Idempotent: highlights already on the page are removed first, so applying a list
+     * again (a repeated analysis, toggling highlights back on) replaces them instead of
+     * nesting new spans inside the old ones.
      *
      * @param {Highlight[]} highlights - Highlights from the backend response.
      * @returns {{applied: number}} Number of highlights whose paragraph was found.
      */
     function applyHighlights(highlights) {
+        removeHighlights();
+
         if (!highlights || highlights.length === 0) {
             console.log('[VERITAS] No highlights');
             return { applied: 0 };
@@ -254,32 +260,41 @@ if (window.__VERITAS_LOADED__) {
         console.log('[VERITAS] Applying', highlights.length, 'highlights via ID mapping');
         let applied = 0;
 
-        for (const h of highlights) {
-            if (h.paragraph_id === undefined || h.paragraph_id === null) {
-                console.warn('[VERITAS] Highlight missing paragraph_id:', h);
-                continue;
+        highlights.forEach((h, index) => {
+            // Paragraph IDs are integers; anything else cannot match a tagged element and
+            // must not reach the attribute selector below.
+            const paragraphId = Number(h.paragraph_id);
+            if (h.paragraph_id === null || !Number.isInteger(paragraphId)) {
+                console.warn('[VERITAS] Highlight without a valid paragraph_id:', h);
+                return;
             }
 
-            const targetElement = document.body.querySelector(`[data-veritas-id="${h.paragraph_id}"]`);
+            const targetElement = document.body.querySelector(`[data-veritas-id="${paragraphId}"]`);
             
             if (targetElement) {
-                console.log(`[VERITAS] Found target for ID ${h.paragraph_id}. Wrapping.`);
+                console.log(`[VERITAS] Found target for ID ${paragraphId}. Wrapping.`);
                 
                 try {
+                    const severity = normalizeSeverity(h.severity);
                     const span = document.createElement('span');
-                    span.className = `veritas-highlight veritas-${h.severity || 'warning'}`;
+                    span.className = `veritas-highlight veritas-${severity}`;
+                    span.dataset.veritasIndex = String(index);
                     span.dataset.reason = h.reason || 'Ця ділянка тексту містить маніпуляції.';
                     span.dataset.category = h.category || '';
-                    span.dataset.severity = h.severity || 'warning';
-                    span.title = `VERITAS: ${h.category || h.reason || h.severity || 'Issue'}`;
+                    span.dataset.severity = severity;
+                    span.title = `VERITAS: ${h.category || h.reason || severity}`;
 
                     // Red for `risk`, yellow for `warning`; black text stays readable on
                     // both, whatever the page's own text color is.
-                    if (h.severity === 'risk') {
+                    if (severity === 'risk') {
                         span.style.cssText = 'background-color: #ff8a80 !important; color: black !important; padding: 2px 4px !important; border-radius: 3px !important; display: inline-block;';
                     } else {
                         span.style.cssText = 'background-color: #fff176 !important; color: black !important; padding: 2px 4px !important; border-radius: 3px !important; display: inline-block;';
                     }
+
+                    span.style.cursor = 'pointer';
+                    // A named listener: adding it to the same span twice is a no-op.
+                    span.addEventListener('click', onHighlightClick);
 
                     while (targetElement.firstChild) {
                         span.appendChild(targetElement.firstChild);
@@ -287,15 +302,26 @@ if (window.__VERITAS_LOADED__) {
                     targetElement.appendChild(span);
                     applied++;
                 } catch (e) {
-                    console.error('[VERITAS] Failed to apply highlight to ID', h.paragraph_id, e);
+                    console.error('[VERITAS] Failed to apply highlight to ID', paragraphId, e);
                 }
             } else {
-                console.warn(`[VERITAS] Could not find element with ID ${h.paragraph_id} in DOM.`);
+                console.warn(`[VERITAS] Could not find element with ID ${paragraphId} in DOM.`);
             }
-        }
+        });
 
         console.log('[VERITAS] Applied', applied, '/', highlights.length);
         return { applied };
+    }
+
+    /**
+     * Maps a backend severity to one of the two supported values, so that it is safe to
+     * use in class names and markup whatever the backend sends.
+     *
+     * @param {*} severity - Severity of a highlight.
+     * @returns {'warning'|'risk'} `risk` for "risk", `warning` for anything else.
+     */
+    function normalizeSeverity(severity) {
+        return severity === 'risk' ? 'risk' : 'warning';
     }
 
     /**
@@ -485,15 +511,14 @@ if (window.__VERITAS_LOADED__) {
 
         const reason = targetElement.dataset.reason || highlight.reason || 'This content has been flagged for review.';
         const category = targetElement.dataset.category || highlight.category || '';
-        const severity = targetElement.dataset.severity || highlight.severity || 'warning';
+        const severity = normalizeSeverity(targetElement.dataset.severity || highlight.severity);
         const title = category || (severity === 'risk' ? 'Manipulative Claim' : 'Unverified Claim');
 
         const tooltip = document.createElement('div');
         tooltip.className = 'veritas-tooltip';
         tooltip.id = 'veritas-active-tooltip';
 
-        // Title and reason are escaped. `severity` goes into a class name unescaped; that
-        // is safe only because the backend restricts it to 'warning' | 'risk'.
+        // Title and reason are escaped; `severity` is normalized to 'warning' | 'risk'.
         tooltip.innerHTML = `
             <div class="veritas-tooltip__header">
                 <span class="veritas-tooltip__title veritas-tooltip__title--${severity}">${escapeHTML(title)}</span>
@@ -589,44 +614,38 @@ if (window.__VERITAS_LOADED__) {
     }
 
     /**
-     * Makes every highlight span open its tooltip on click.
+     * Opens the tooltip of a clicked highlight span.
      *
-     * Spans are matched to `window.__VERITAS_HIGHLIGHTS__` by their position in the
-     * document. The tooltip prefers the span's own `data-*` attributes, so the array
-     * entry mainly decides whether a tooltip opens at all. Calling this again adds
-     * another listener to spans that already have one.
+     * The span's `data-veritas-index` points into `window.__VERITAS_HIGHLIGHTS__`. The
+     * click is consumed, so a highlighted paragraph inside a link does not navigate and
+     * the page's own click handlers on ancestors do not run.
+     *
+     * @param {MouseEvent} event - Click on a `.veritas-highlight` span.
      */
-    function setupHighlightClicks() {
-        document.querySelectorAll('.veritas-highlight').forEach((el, index) => {
-            el.style.cursor = 'pointer';
-            el.dataset.veritasIndex = index;
+    function onHighlightClick(event) {
+        event.preventDefault();
+        event.stopPropagation();
 
-            el.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-
-                const idx = parseInt(el.dataset.veritasIndex);
-                const highlight = window.__VERITAS_HIGHLIGHTS__[idx];
-
-                if (highlight) {
-                    createTooltip(highlight, el);
-                }
-            });
-        });
+        const span = event.currentTarget;
+        const highlights = window.__VERITAS_HIGHLIGHTS__ || [];
+        const highlight = highlights[Number(span.dataset.veritasIndex)];
+        if (highlight) {
+            createTooltip(highlight, span);
+        }
     }
 
     /**
      * Scrolls a highlight into the middle of the viewport and pulses it briefly.
      *
-     * @param {number} index - Position of the span among all `.veritas-highlight` spans,
-     *     in document order.
-     * @returns {boolean} `false` when there is no span at that position.
+     * @param {number} index - Position of the highlight in the list last passed to
+     *     {@link applyHighlights}, i.e. in the order of the backend response.
+     * @returns {boolean} `false` when that highlight is not on the page (unknown index,
+     *     paragraph not found, or highlights switched off).
      */
     function scrollToHighlight(index) {
-        const highlights = document.querySelectorAll('.veritas-highlight');
-        if (index < 0 || index >= highlights.length) return false;
-
-        const target = highlights[index];
+        const target = document.querySelector(
+            `.veritas-highlight[data-veritas-index="${Number(index)}"]`
+        );
         if (!target) return false;
 
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -675,22 +694,23 @@ if (window.__VERITAS_LOADED__) {
                 case 'extractContent':
                     sendResponse(extractArticleData());
                     break;
-                case 'applyHighlights':
+                case 'applyHighlights': {
                     console.log('[VERITAS] Received highlights:', request.highlights);
                     window.__VERITAS_HIGHLIGHTS__ = request.highlights || [];
                     const result = applyHighlights(request.highlights);
                     injectTooltipStyles();
-                    setupHighlightClicks();
                     sendResponse(result);
                     break;
+                }
                 case 'removeHighlights':
                     window.__VERITAS_HIGHLIGHTS__ = [];
                     sendResponse(removeHighlights());
                     break;
-                case 'scrollToHighlight':
+                case 'scrollToHighlight': {
                     const scrolled = scrollToHighlight(request.index);
                     sendResponse({ success: scrolled });
                     break;
+                }
                 case 'getHighlightCounts':
                     sendResponse(getHighlightCounts());
                     break;
@@ -700,7 +720,6 @@ if (window.__VERITAS_LOADED__) {
                         if (stored.length > 0) {
                             const toggleResult = applyHighlights(stored);
                             injectTooltipStyles();
-                            setupHighlightClicks();
                             sendResponse(toggleResult);
                         } else {
                             sendResponse({ applied: 0 });

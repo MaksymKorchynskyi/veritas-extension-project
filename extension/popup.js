@@ -864,9 +864,9 @@ function showError(message) {
 // Highlight navigator
 
 /*
- * Navigator indices refer to currentHighlights, i.e. the API order. The content script
- * resolves them against the highlight spans in document order, so both orders must
- * agree for the navigator to land on the intended paragraph.
+ * Navigator indices refer to currentHighlights, i.e. the order of the backend response.
+ * The content script tags every highlight span with the same index
+ * (`data-veritas-index`), so an index always lands on the intended paragraph.
  */
 
 /**
@@ -947,7 +947,7 @@ function updateNavPosition() {
 /**
  * Asks the content script of the active tab to scroll to a highlight.
  *
- * @param {number} index - Highlight index, passed on as is.
+ * @param {number} index - Index into currentHighlights (backend order), passed on as is.
  */
 function scrollToHighlightInPage(index) {
     if (!currentTabId) return;
