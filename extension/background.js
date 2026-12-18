@@ -21,6 +21,10 @@
  *   - `url_<key>`, `title_<key>`  article URL and title;
  *   - `appLanguage`, `highlightsEnabled`  user settings written by the popup.
  *
+ * Storage is kept bounded: results are pruned by age and count ({@link pruneStoredResults}),
+ * a tab's state is removed when the tab closes or navigates, and states left over from a
+ * previous browser session are removed at startup.
+ *
  * The `Paragraph` type is documented in content.js, which produces it.
  */
 
@@ -69,6 +73,22 @@
  * such as VERITAS_API_BASE_URL, available here.
  */
 importScripts('config.js');
+
+/** A stored result is reused instead of re-analyzing the page for 1 hour (in ms). */
+const RESULT_CACHE_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Stored results are deleted after 7 days (in ms). Until then parsed_text.html can still
+ * show them, e.g. when it is reloaded after the article's tab was closed.
+ */
+const RESULT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * At most this many results are kept; older ones are deleted first. Every result also
+ * stores the article's paragraphs, and `chrome.storage.local` has a quota (10 MB by
+ * default), so an unbounded history would eventually make saving fail.
+ */
+const MAX_STORED_RESULTS = 50;
 
 
 // Storage helpers
@@ -148,12 +168,62 @@ async function saveAnalysisResult(url, data, extractedParagraphs, articleTitle) 
     }
     await chrome.storage.local.set(storagePayload);
     console.log('[VERITAS BG] Result saved for:', url.substring(0, 50));
+
+    try {
+        await pruneStoredResults();
+    } catch (e) {
+        // Pruning is housekeeping; the result itself is already saved.
+        console.warn('[VERITAS BG] Could not prune stored results:', e.message);
+    }
 }
 
 /**
- * Returns the cached result for a URL if it is less than one hour old.
+ * Deletes stored results older than {@link RESULT_RETENTION_MS} and, beyond that, all but
+ * the {@link MAX_STORED_RESULTS} most recent ones, together with their companion keys
+ * (`timestamp_`, `paragraphs_`, `url_` and `title_`).
  *
- * Expired entries are ignored but not deleted from storage.
+ * @returns {Promise<number>} Number of results deleted.
+ */
+async function pruneStoredResults() {
+    const stored = await chrome.storage.local.get(null);
+    const now = Date.now();
+
+    const results = Object.keys(stored)
+        .filter(key => key.startsWith('analysis_'))
+        .map(key => ({ key, storedAt: Number(stored[`timestamp_${key}`]) || 0 }))
+        .sort((a, b) => b.storedAt - a.storedAt);
+
+    const doomed = results.filter(
+        (entry, rank) => rank >= MAX_STORED_RESULTS || now - entry.storedAt > RESULT_RETENTION_MS
+    );
+    if (doomed.length === 0) return 0;
+
+    await chrome.storage.local.remove(doomed.flatMap(({ key }) => [
+        key, `timestamp_${key}`, `paragraphs_${key}`, `url_${key}`, `title_${key}`
+    ]));
+    console.log('[VERITAS BG] Pruned', doomed.length, 'stored result(s)');
+    return doomed.length;
+}
+
+/**
+ * Removes the analysis states of every tab. Used at browser startup: tab IDs are not
+ * stable across sessions, so states saved in a previous session belong to no tab.
+ *
+ * @returns {Promise<void>}
+ */
+async function clearAllTabStates() {
+    const stored = await chrome.storage.local.get(null);
+    const stateKeys = Object.keys(stored).filter(key => key.startsWith('state_'));
+    if (stateKeys.length > 0) {
+        await chrome.storage.local.remove(stateKeys);
+    }
+}
+
+/**
+ * Returns the cached result for a URL if it is younger than {@link RESULT_CACHE_TTL_MS}.
+ *
+ * Older results are not reused here but stay available to `GET_CACHED_FULL` until
+ * {@link pruneStoredResults} deletes them.
  *
  * @param {string} url - Article URL.
  * @returns {Promise<AnalysisResponse|null>} The cached result, or `null` when it is
@@ -166,8 +236,7 @@ async function getAnalysisResult(url) {
     if (result[key]) {
         const timestamp = result[`timestamp_${key}`] || 0;
         const age = Date.now() - timestamp;
-        // Cache lifetime: 3,600,000 ms = 1 hour.
-        if (age < 3600000) {
+        if (age < RESULT_CACHE_TTL_MS) {
             console.log('[VERITAS BG] Cache hit for:', url.substring(0, 50));
             return result[key];
         }
@@ -231,27 +300,26 @@ async function performAnalysis(tabId, tabUrl) {
             }
         }
 
-        // Only a "not enough text" problem keeps its own message; every other failure
-        // (no receiver in the tab, extraction error) is reported as a connection problem.
+        // Two failures get their own message: no content script answers (restricted page,
+        // or a page that needs a reload), or the script answers but found no article text.
+        // content.js reports `success: false` only when even its fallback extraction found
+        // no text block long enough to analyze.
+        let response;
         try {
-            const response = await chrome.tabs.sendMessage(tabId, { action: 'extractContent' });
-            if (!response?.success) {
-                const errorMsg = response?.error || 'Extraction failed';
-                if (errorMsg.includes('too short')) {
-                    throw new Error('Not enough text on this page. Try on an article page.');
-                }
-                throw new Error(errorMsg);
-            }
-            extractedData = response.data;
+            response = await chrome.tabs.sendMessage(tabId, { action: 'extractContent' });
         } catch (msgErr) {
             console.error('[VERITAS BG] Message error:', msgErr.message);
-            if (msgErr.message.includes('Not enough text')) {
-                throw msgErr;
-            }
+        }
+        if (!response) {
             throw new Error('Cannot connect to page. Please refresh and try again.');
         }
+        if (!response.success) {
+            console.warn('[VERITAS BG] Extraction failed:', response.error);
+            throw new Error('Not enough text on this page. Try on an article page.');
+        }
+        extractedData = response.data;
 
-        console.log('[VERITAS BG] Extracted:', extractedData.wordCount, 'words');
+        console.log('[VERITAS BG] Extracted:', extractedData.paragraphs.length, 'paragraphs');
 
         await setAnalysisState(tabId, {
             status: 'analyzing',
@@ -345,10 +413,11 @@ async function performAnalysis(tabId, tabUrl) {
  *         Starts performAnalysis() and answers immediately; progress is polled.
  *   - GET_STATE       {tabId}         -> {state: AnalysisState|null}
  *   - GET_CACHED      {url}           -> {result: AnalysisResponse|null}
- *         Only results younger than one hour (see getAnalysisResult()).
+ *         Only results younger than RESULT_CACHE_TTL_MS (see getAnalysisResult()).
  *   - GET_CACHED_FULL {url}           -> {found: false} or
  *         {found: true, result, extractedParagraphs, url, articleTitle, status: 'complete'}
- *         Everything parsed_text.html needs to render a stored result; no age limit.
+ *         Everything parsed_text.html needs to render a stored result, whatever its age
+ *         (results are kept until pruneStoredResults() deletes them).
  *   - CLEAR_STATE     {tabId}         -> {cleared: true}
  *
  * Returning `true` keeps the message channel open until sendResponse() is called
@@ -432,9 +501,35 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     }
 });
 
-/** Logs installs and updates; no migration or setup is needed. */
-chrome.runtime.onInstalled.addListener(() => {
+/* Forget a tab's analysis state when the tab is closed; nothing can display it anymore. */
+chrome.tabs.onRemoved.addListener((tabId) => {
+    chrome.storage.local.remove([`state_${tabId}`]);
+});
+
+/*
+ * On browser startup, drop the tab states of the previous session (tab IDs are reused
+ * across sessions) and prune old results.
+ */
+chrome.runtime.onStartup.addListener(async () => {
+    try {
+        await clearAllTabStates();
+        await pruneStoredResults();
+    } catch (e) {
+        console.warn('[VERITAS BG] Startup cleanup failed:', e.message);
+    }
+});
+
+/*
+ * On install or update, prune old results; this also cleans up the unbounded history
+ * kept by earlier versions of the extension.
+ */
+chrome.runtime.onInstalled.addListener(async () => {
     console.log('[VERITAS BG] Extension installed/updated');
+    try {
+        await pruneStoredResults();
+    } catch (e) {
+        console.warn('[VERITAS BG] Install cleanup failed:', e.message);
+    }
 });
 
 console.log('[VERITAS BG] Service worker loaded');
