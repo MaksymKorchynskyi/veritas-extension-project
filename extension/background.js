@@ -71,9 +71,7 @@
 importScripts('config.js');
 
 
-/* -------------------------------------------------------------------------- */
-/* Storage helpers                                                            */
-/* -------------------------------------------------------------------------- */
+// Storage helpers
 
 /**
  * Derives the `chrome.storage.local` key under which the result for a URL is cached.
@@ -178,9 +176,7 @@ async function getAnalysisResult(url) {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Analysis pipeline                                                          */
-/* -------------------------------------------------------------------------- */
+// Analysis pipeline
 
 /**
  * Runs one full analysis of the article open in a tab.
@@ -341,9 +337,7 @@ async function performAnalysis(tabId, tabUrl) {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Event listeners                                                            */
-/* -------------------------------------------------------------------------- */
+// Event listeners
 
 /*
  * Runtime message API used by popup.js and parsed_text.js (`request.action`):

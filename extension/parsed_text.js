@@ -136,9 +136,7 @@
  * @property {string} [error] - Message of the last error.
  */
 
-// ---------------------------------------------------------------------------
 // Localization
-// ---------------------------------------------------------------------------
 
 /**
  * UI strings of the reader page, keyed by language code and then by message key.
@@ -348,9 +346,7 @@ function applyPageTranslations() {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Page bootstrap and navigation
-// ---------------------------------------------------------------------------
 
 // Restores the saved UI language, wires the language switcher and points the
 // "Back to article" button at the analyzed page (the button is hidden without a URL).
@@ -417,9 +413,7 @@ if (urlParams.get('tab') === 'tests') {
   document.getElementById('tab-write').classList.add('active');
 }
 
-// ---------------------------------------------------------------------------
 // Reader tab
-// ---------------------------------------------------------------------------
 
 // Loads the analyzed article and renders the reader. The data comes from the per-tab
 // state first and from background.js's URL-keyed cache second; without either, the
@@ -607,9 +601,7 @@ if (urlParams.get('tab') === 'tests') {
   }
 })();
 
-// ---------------------------------------------------------------------------
 // HTML helpers
-// ---------------------------------------------------------------------------
 
 /**
  * Escapes text for insertion into HTML element content by letting the DOM serialize it.
@@ -647,9 +639,7 @@ function safeHttpUrl(value) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Analysis sidebar
-// ---------------------------------------------------------------------------
 
 /**
  * Fills a sidebar with an analysis result: trust score, criteria bars with expandable BRS
@@ -876,9 +866,7 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
 
 }
 
-// ---------------------------------------------------------------------------
 // Analytics dashboard
-// ---------------------------------------------------------------------------
 
 /**
  * Renders the full-width analytics section below the reader: a strip with every scoring
@@ -1101,9 +1089,7 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
   container.classList.add('visible');
 }
 
-// ---------------------------------------------------------------------------
 // Test dashboard: benchmark datasets and runner
-// ---------------------------------------------------------------------------
 
 /** Backend analysis endpoint used by the test dashboard and the write tab. */
 const API = `${VERITAS_API_BASE_URL}/analyze`;
@@ -2232,9 +2218,7 @@ function exportCSV() {
   a.click();
 }
 
-// ---------------------------------------------------------------------------
 // Write & analyze tab
-// ---------------------------------------------------------------------------
 
 document.getElementById('writeAnalyzeBtn').addEventListener('click', analyzeCustomArticle);
 

@@ -87,9 +87,7 @@
   flex: none;
 }
 
-/* ------------------------------------------------------------------ */
-/* Window chrome                                                       */
-/* ------------------------------------------------------------------ */
+/* Window chrome */
 .tabs {
   display: flex;
   align-items: flex-end;
@@ -253,9 +251,7 @@
   background: linear-gradient(135deg, #c9b29c, #8d6e63);
 }
 
-/* ------------------------------------------------------------------ */
-/* The news site                                                       */
-/* ------------------------------------------------------------------ */
+/* The news site */
 .viewport {
   position: relative;
   height: calc(660 * var(--u));
@@ -521,9 +517,7 @@
   color: #b3261e;
 }
 
-/* ------------------------------------------------------------------ */
-/* Veritas popup                                                       */
-/* ------------------------------------------------------------------ */
+/* Veritas popup */
 /* Hidden while idle; drops in when playback leaves the idle phase. */
 .popup {
   position: absolute;
@@ -838,9 +832,7 @@
   font-weight: 700;
 }
 
-/* ------------------------------------------------------------------ */
-/* Narrow design (phones): drop the sidebar and the second tab        */
-/* ------------------------------------------------------------------ */
+/* Narrow design (phones): drop the sidebar and the second tab */
 @container (max-width: 760px) {
   .tabIdle,
   .siteNav,

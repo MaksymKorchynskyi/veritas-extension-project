@@ -20,9 +20,7 @@ copies in sync when editing the texts.
 from typing import Any
 
 COURSEWORK_ARTICLES: list[dict[str, Any]] = [
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY A — Quality Journalism (Expected: 60–100)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-A1",
         "category": "A",
@@ -75,9 +73,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "According to NASA's Office of Inspector General, the total Artemis program cost through the first crewed landing is estimated at $93 billion. The Planetary Society's chief advocate, Casey Dreier, noted that 'the scientific return from sustained lunar presence will far exceed the investment over the coming decades.'",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY B — Biased / Low Quality (Expected: 25–60)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-B1",
         "category": "B",
@@ -130,9 +126,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "This horrifying attack on the First Amendment must be stopped. Every freedom-loving American should be furious about this appalling assault on our most sacred rights. The tech tyrants want to destroy democracy itself, and their repulsive agenda is succeeding because our cowardly leaders refuse to fight back.",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY C — Manipulative / Fake (Expected: 0–30)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-C1",
         "category": "C",
@@ -189,9 +183,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "Every sip of unfiltered water pushes you further into their abominable trap. The horrifying chemicals accumulate in your brain over time, slowly erasing your identity and free will. This catastrophic assault on human consciousness must be exposed and stopped before it's too late for ALL of us!",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY A — Batch 2 (CW-A5 to CW-A8)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-A5",
         "category": "A",
@@ -244,9 +236,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "Despite the progress, satellite data from the European Space Agency's Copernicus program showed that degradation — selective logging and fires that thin the forest without clearing it completely — remained at elevated levels. The Brazilian Institute of Geography and Statistics reported that the bioeconomy sector in Amazon states grew 12 percent, providing sustainable income alternatives.",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY B — Batch 2 (CW-B5 to CW-B8)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-B5",
         "category": "B",
@@ -299,9 +289,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "Law-abiding citizens have been abandoned by their own governments. The infuriating reality is that criminals now have more rights than victims in these repulsive urban hellscapes. This alarming lawlessness will continue to devastate communities until voters throw out every last disgusting politician responsible for this horrifying crisis.",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY C — Batch 2 (CW-C5 to CW-C8)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-C5",
         "category": "C",
@@ -358,9 +346,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "DISABLE YOUR PHONE'S MICROPHONE IMMEDIATELY and NEVER sleep near a smartphone! This horrifying dream-harvesting operation will enslave all of humanity if the catastrophic truth isn't shared with every person on Earth RIGHT NOW!",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY A — Batch 3 (CW-A9 to CW-A16)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-A9",
         "category": "A",
@@ -465,9 +451,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "Despite lifting the emergency designation, the WHO emphasized that surveillance and vaccination must continue. The U.S. Centers for Disease Control and Prevention's Dr. Demetre Daskalakis noted that 'ending an emergency does not mean ending vigilance — mpox remains a threat that requires sustained attention and resources.'",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY B — Batch 3 (CW-B9 to CW-B16)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-B9",
         "category": "B",
@@ -572,9 +556,7 @@ COURSEWORK_ARTICLES: list[dict[str, Any]] = [
             "Every American deserves access to affordable healthcare without the terrifying threat of financial ruin. This devastating failure of our system is a monstrous betrayal of the basic social contract, and the repulsive greed driving it must be confronted before more families are destroyed.",
         ],
     },
-    # ═══════════════════════════════════════════════════════════════
     # CATEGORY C — Batch 3 (CW-C9 to CW-C16)
-    # ═══════════════════════════════════════════════════════════════
     {
         "id": "CW-C9",
         "category": "C",

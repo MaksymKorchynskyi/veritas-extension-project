@@ -129,7 +129,7 @@
   border-bottom: 1px solid var(--c-line);
 }
 
-/* ---- Responsive ---- */
+/* Responsive */
 @media (max-width: 1023px) {
   .bar {
     grid-template-columns: minmax(0, 1fr) auto;

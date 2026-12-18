@@ -20,9 +20,7 @@ MAX_PARAGRAPH_CHARS = 100_000
 MAX_HTML_CHARS = 10_000_000
 
 
-# ---------------------------------------------------------------------------------------
 # Structured outputs of the LLM agents (visible to the model, see the module docstring).
-# ---------------------------------------------------------------------------------------
 
 
 class VerifiableClaim(BaseModel):
@@ -108,9 +106,7 @@ class DomainReputationResult(BaseModel):
     background_summary: str = Field(..., description="Short description of the domain's reputation")
 
 
-# ---------------------------------------------------------------------------------------
 # HTTP API contract with the browser extension.
-# ---------------------------------------------------------------------------------------
 
 
 class ParagraphModel(BaseModel):

@@ -7,8 +7,6 @@ import { cx, useInView } from '../lib/hooks';
 import { scoreTone } from '../lib/scoring';
 import styles from './ui.module.css';
 
-/* ------------------------------------------------------------------ */
-
 interface RevealProps {
   children: ReactNode;
   /** Extra classes for the wrapper `<div>`. */
@@ -32,8 +30,6 @@ export function Reveal({ children, className, delay = 0 }: RevealProps) {
     </div>
   );
 }
-
-/* ------------------------------------------------------------------ */
 
 interface SectionHeadProps {
   /** Id of the `<h2>`; the enclosing `<section>` points `aria-labelledby` at it. */
@@ -60,8 +56,6 @@ export function SectionHead({ id, eyebrow, title, lead, align = 'center' }: Sect
     </Reveal>
   );
 }
-
-/* ------------------------------------------------------------------ */
 
 /**
  * Veritas mark: a "V" drawn as a check, with an amber point of evidence.
@@ -99,8 +93,6 @@ export function GithubIcon({ size = 18 }: { size?: number }) {
     </svg>
   );
 }
-
-/* ------------------------------------------------------------------ */
 
 interface ScoreRingProps {
   /** Score, 0..100; also selects the tone color. */
@@ -161,8 +153,6 @@ export function ScoreRing({ value, size = 140, stroke = 8, label = 'Trust Score'
     </div>
   );
 }
-
-/* ------------------------------------------------------------------ */
 
 interface MeterProps {
   /** Criterion name. */

@@ -59,7 +59,7 @@
   letter-spacing: 0.04em;
 }
 
-/* ---- Responsive: 6 columns, then 3, then 2 ---- */
+/* Responsive: 6 columns, then 3, then 2 */
 @media (max-width: 1000px) {
   .list {
     grid-template-columns: repeat(3, 1fr);

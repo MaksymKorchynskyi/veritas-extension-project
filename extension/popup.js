@@ -19,9 +19,7 @@
  */
 
 
-/* -------------------------------------------------------------------------- */
-/* DOM references and state                                                   */
-/* -------------------------------------------------------------------------- */
+// DOM references and state
 
 /**
  * Elements of popup.html, looked up once. The script tag sits at the end of `<body>`,
@@ -93,9 +91,7 @@ let loadingStatusTimer = null;
 let loadingStatusIndex = 0;
 
 
-/* -------------------------------------------------------------------------- */
-/* Localization                                                               */
-/* -------------------------------------------------------------------------- */
+// Localization
 
 /**
  * UI strings by language code. The keys match the `data-i18n` attributes in popup.html;
@@ -218,9 +214,7 @@ function setStatusTextAnimated(text) {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Score visualizations                                                       */
-/* -------------------------------------------------------------------------- */
+// Score visualizations
 
 /**
  * Circumference of the score ring in SVG units. The radius (62) must match `r` of the
@@ -469,9 +463,7 @@ function drawRadarChart(scores) {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Initialization                                                             */
-/* -------------------------------------------------------------------------- */
+// Initialization
 
 /**
  * Sets up the popup each time it opens.
@@ -627,9 +619,7 @@ function applyTranslations() {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Screens and analysis flow                                                  */
-/* -------------------------------------------------------------------------- */
+// Screens and analysis flow
 
 /**
  * Shows one screen of the popup and hides the others. The loading messages rotate only
@@ -779,9 +769,7 @@ function stopPolling() {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Results                                                                    */
-/* -------------------------------------------------------------------------- */
+// Results
 
 /**
  * Renders an analysis result: score ring, criterion scores, radar chart, explainer and
@@ -873,9 +861,7 @@ function showError(message) {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Highlight navigator                                                        */
-/* -------------------------------------------------------------------------- */
+// Highlight navigator
 
 /*
  * Navigator indices refer to currentHighlights, i.e. the API order. The content script
@@ -979,9 +965,7 @@ function scrollToHighlightInPage(index) {
 }
 
 
-/* -------------------------------------------------------------------------- */
-/* Backend connection                                                         */
-/* -------------------------------------------------------------------------- */
+// Backend connection
 
 /**
  * Checks the backend's `GET /health` endpoint and updates the connection indicator in

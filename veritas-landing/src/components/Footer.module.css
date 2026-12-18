@@ -8,7 +8,7 @@
   overflow: hidden;
 }
 
-/* ---- About and link columns ---- */
+/* About and link columns */
 .top {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
@@ -90,7 +90,7 @@
   text-underline-offset: 4px;
 }
 
-/* ---- Closing call to action ---- */
+/* Closing call to action */
 .cta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
@@ -200,7 +200,7 @@
   fill: var(--c-taupe);
 }
 
-/* ---- Bottom bar ---- */
+/* Bottom bar */
 .bottom {
   display: flex;
   flex-wrap: wrap;
@@ -218,7 +218,7 @@
   color: var(--c-espresso-900);
 }
 
-/* ---- Giant wordmark ---- */
+/* Giant wordmark */
 .wordmark {
   display: block;
   width: min(100% - 2 * var(--gutter), var(--container));
@@ -241,7 +241,7 @@
   fill: var(--c-amber);
 }
 
-/* ---- Responsive ---- */
+/* Responsive */
 @media (max-width: 960px) {
   .top {
     grid-template-columns: repeat(3, minmax(0, 1fr));

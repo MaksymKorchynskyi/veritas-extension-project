@@ -12,9 +12,7 @@
 /* Web fonts. Without network access the generic serif/sans-serif fallbacks apply. */
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Playfair+Display:ital,wght@1,500;1,700&display=swap');
 
-/* ==========================================================================
-   Design tokens
-   ========================================================================== */
+/* Design tokens */
 :root {
   /* Palette */
   --bg-color: #EFE9E1;
@@ -44,9 +42,7 @@
   --radius-sm: 8px;
 }
 
-/* ==========================================================================
-   Base layout
-   ========================================================================== */
+/* Base layout */
 * {
   margin: 0;
   padding: 0;
@@ -74,9 +70,7 @@ body {
   display: none !important;
 }
 
-/* ==========================================================================
-   Header
-   ========================================================================== */
+/* Header */
 .hero {
   text-align: center;
   margin-bottom: var(--spacing-lg);
@@ -100,11 +94,8 @@ body {
   margin-top: var(--spacing-xs);
 }
 
-/* ==========================================================================
-   Score circle
-
-   Static circle of the initial, analyzing and error screens.
-   ========================================================================== */
+/* Score circle
+   Static circle of the initial, analyzing and error screens. */
 .hero-score {
   width: 140px;
   height: 140px;
@@ -188,11 +179,8 @@ body {
   color: var(--score-low);
 }
 
-/* ==========================================================================
-   Score ring
-
-   Animated ring of the results screen, drawn with an SVG stroke (see popup.js).
-   ========================================================================== */
+/* Score ring
+   Animated ring of the results screen, drawn with an SVG stroke (see popup.js). */
 .hero-score-wrapper {
   position: relative;
   width: 140px;
@@ -249,9 +237,7 @@ body {
   backdrop-filter: blur(10px);
 }
 
-/* ==========================================================================
-   Spinner
-   ========================================================================== */
+/* Spinner */
 .spinner {
   width: 40px;
   height: 40px;
@@ -267,9 +253,7 @@ body {
   }
 }
 
-/* ==========================================================================
-   Status line and progress dots
-   ========================================================================== */
+/* Status line and progress dots */
 .status-text {
   text-align: center;
   font-size: 0.85rem;
@@ -309,9 +293,7 @@ body {
   background: var(--score-high);
 }
 
-/* ==========================================================================
-   Buttons and messages
-   ========================================================================== */
+/* Buttons and messages */
 .btn-primary {
   width: 100%;
   padding: var(--spacing-md);
@@ -404,9 +386,7 @@ body {
   margin-bottom: var(--spacing-sm);
 }
 
-/* ==========================================================================
-   Details panel
-   ========================================================================== */
+/* Details panel */
 .details-panel {
   background: var(--card-bg);
   border: 1px solid var(--border-accent);
@@ -415,9 +395,7 @@ body {
   margin-top: var(--spacing-md);
 }
 
-/* ==========================================================================
-   Radar chart and criterion scores
-   ========================================================================== */
+/* Radar chart and criterion scores */
 .radar-chart-container {
   display: flex;
   justify-content: center;
@@ -483,9 +461,7 @@ body {
   line-height: 1.5;
 }
 
-/* ==========================================================================
-   Footer: backend connection indicator
-   ========================================================================== */
+/* Footer: backend connection indicator */
 .footer {
   margin-top: auto; /* Pins the footer to the bottom of the flex column. */
   padding-top: var(--spacing-md);
@@ -519,11 +495,8 @@ body {
   color: var(--text-secondary);
 }
 
-/* ==========================================================================
-   Screen layout
-
-   Every screen except settings is a centered column that fills the popup.
-   ========================================================================== */
+/* Screen layout
+   Every screen except settings is a centered column that fills the popup. */
 .state-initial,
 .state-analyzing,
 .state-results,
@@ -534,9 +507,7 @@ body {
   flex: 1;
 }
 
-/* ==========================================================================
-   Highlight navigator
-   ========================================================================== */
+/* Highlight navigator */
 .highlight-navigator {
   margin-top: var(--spacing-md);
   padding: var(--spacing-md);
@@ -654,9 +625,7 @@ body {
   text-align: center;
 }
 
-/* ==========================================================================
-   Toggle switch (settings screen)
-   ========================================================================== */
+/* Toggle switch (settings screen) */
 .switch {
   position: relative;
   display: inline-block;

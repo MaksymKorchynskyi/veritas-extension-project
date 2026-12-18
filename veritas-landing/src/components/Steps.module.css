@@ -4,7 +4,7 @@
  * the copy-to-clipboard row.
  */
 
-/* ---- Steps ---- */
+/* Steps */
 .steps {
   position: relative;
   display: grid;
@@ -74,7 +74,7 @@
   color: var(--c-espresso);
 }
 
-/* ---- Tiles ---- */
+/* Tiles */
 .tile {
   position: relative;
   margin-top: 26px;
@@ -264,7 +264,7 @@
   box-shadow: var(--shadow-md);
 }
 
-/* ---- Copy row ---- */
+/* Copy row */
 .copyRow {
   display: flex;
   flex-wrap: wrap;
@@ -282,7 +282,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- Responsive: one column, no connector line ---- */
+/* Responsive: one column, no connector line */
 @media (max-width: 860px) {
   .steps {
     grid-template-columns: minmax(0, 1fr);

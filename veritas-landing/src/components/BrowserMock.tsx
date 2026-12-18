@@ -194,7 +194,7 @@ export function BrowserMock({ start }: { start: boolean }) {
       </button>
 
       <div className={styles.browser} data-phase={phase} aria-hidden="true">
-        {/* ---- Window chrome ---- */}
+        {/* Window chrome */}
         <div className={styles.tabs}>
           <span className={styles.lights}>
             <i />
@@ -232,7 +232,7 @@ export function BrowserMock({ start }: { start: boolean }) {
           </span>
         </div>
 
-        {/* ---- Page ---- */}
+        {/* Page */}
         <div ref={viewportRef} className={styles.viewport}>
           <div ref={beamRef} className={styles.beam} />
 
@@ -303,7 +303,7 @@ export function BrowserMock({ start }: { start: boolean }) {
             </div>
           </div>
 
-          {/* ---- Veritas popup (extension/popup.html) ---- */}
+          {/* Veritas popup (extension/popup.html) */}
           <div className={styles.popup}>
             <span className={styles.caret} />
             <div className={styles.pHead}>

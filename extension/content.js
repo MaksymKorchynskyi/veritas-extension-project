@@ -58,9 +58,7 @@ if (window.__VERITAS_LOADED__) {
     window.__VERITAS_LOADED__ = true;
 
 
-    /* ---------------------------------------------------------------------- */
-    /* Article extraction                                                     */
-    /* ---------------------------------------------------------------------- */
+    // Article extraction
 
     /**
      * Last `data-veritas-id` handed out. Never reset, so every extraction tags the page
@@ -231,9 +229,7 @@ if (window.__VERITAS_LOADED__) {
     }
 
 
-    /* ---------------------------------------------------------------------- */
-    /* Highlights                                                             */
-    /* ---------------------------------------------------------------------- */
+    // Highlights
 
     /**
      * Highlights the paragraphs flagged by the backend.
@@ -321,9 +317,7 @@ if (window.__VERITAS_LOADED__) {
     }
 
 
-    /* ---------------------------------------------------------------------- */
-    /* Tooltip                                                                */
-    /* ---------------------------------------------------------------------- */
+    // Tooltip
 
     /**
      * Adds the tooltip stylesheet to the page, once.
@@ -663,9 +657,7 @@ if (window.__VERITAS_LOADED__) {
     }
 
 
-    /* ---------------------------------------------------------------------- */
-    /* Message handling                                                       */
-    /* ---------------------------------------------------------------------- */
+    // Message handling
 
     /*
      * Dispatches the messages listed in the file header. `window.__VERITAS_HIGHLIGHTS__`

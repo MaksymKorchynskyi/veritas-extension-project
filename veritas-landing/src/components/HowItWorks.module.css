@@ -3,7 +3,7 @@
  * indicator, one panel with copy, and two illustration tiles per stage.
  */
 
-/* ---- Tab list ---- */
+/* Tab list */
 .tablist {
   position: relative;
   display: grid;
@@ -46,7 +46,7 @@
   transition: translate 0.45s var(--ease-out);
 }
 
-/* ---- Panel ----
+/* Panel
    Re-keyed per tab in HowItWorks.tsx, so panel-in replays on every switch. */
 .panel {
   display: grid;
@@ -68,7 +68,7 @@
   color: var(--c-umber);
 }
 
-/* ---- Illustration tiles ---- */
+/* Illustration tiles */
 .tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -188,7 +188,7 @@
   background: var(--c-paper);
 }
 
-/* ---- Responsive ---- */
+/* Responsive */
 @media (max-width: 560px) {
   .tiles {
     grid-template-columns: minmax(0, 1fr);

@@ -18,7 +18,7 @@
      * that parsed_text.js generates at runtime.
      */
 
-    /* ---- Design tokens ---- */
+    /* Design tokens */
     :root {
       --bg: #F5F0EA;
       --bg-deep: #EDE6DC;
@@ -46,7 +46,7 @@
       --radius: 16px;
     }
 
-    /* ---- Base ---- */
+    /* Base */
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       background: var(--bg);
@@ -56,11 +56,11 @@
       -moz-osx-font-smoothing: grayscale;
     }
 
-    /* ---- Page shell ---- */
+    /* Page shell */
     /* Full-height flex column, so the footer (margin-top: auto) stays at the bottom. */
     .page { max-width: 1200px; margin: 0 auto; padding: 0 32px; min-height: 100vh; display: flex; flex-direction: column; }
 
-    /* ---- Header: brand, tab buttons, language selector, back link ---- */
+    /* Header: brand, tab buttons, language selector, back link */
     .header {
       padding: 40px 0 20px;
       display: flex;
@@ -157,7 +157,7 @@
     .tab-content { display: none; padding: 32px 0; flex: 1; }
     .tab-content.active { display: block; }
 
-    /* ---- Reader tab ---- */
+    /* Reader tab */
 
     /* Article title and source link. */
     .article-header {
@@ -326,7 +326,7 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* ---- Analysis sidebar (reader and write tabs) ---- */
+    /* Analysis sidebar (reader and write tabs) */
     /* Sticky, so the scores stay in view while the article scrolls. */
     .analysis-sidebar {
       position: sticky;
@@ -524,7 +524,7 @@
       color: var(--text-muted);
     }
 
-    /* ---- Test dashboard tab ---- */
+    /* Test dashboard tab */
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; }
 
     .dash-controls { display: flex; gap: 12px; margin-bottom: 20px; align-items: center; flex-wrap: wrap; }
@@ -600,7 +600,7 @@
     .summary-val { font-family: var(--font-ui); font-weight: 800; font-size: 1.6rem; }
     .summary-lbl { font-family: var(--font-ui); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-sec); margin-top: 2px; }
 
-    /* ---- Footer ---- */
+    /* Footer */
     .footer {
       text-align: center;
       padding: 24px;
@@ -613,7 +613,7 @@
       margin-top: auto;
     }
 
-    /* ---- Write & analyze tab ---- */
+    /* Write & analyze tab */
     .write-form { max-width: 800px; margin: 0 auto; }
     .form-group { margin-bottom: 20px; }
     .form-label {
@@ -737,7 +737,7 @@
       color: var(--text-sec);
     }
 
-    /* ---- Expandable BRS formula panels ---- */
+    /* Expandable BRS formula panels */
     /* Criteria rows double as toggles for their formula panel (see renderAnalysisSidebar()). */
     .criteria-item { cursor: pointer; position: relative; }
     .criteria-item:hover { background: rgba(93,64,55,0.04); margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 8px; }
@@ -861,7 +861,7 @@
       text-align: center;
     }
 
-    /* ---- Analytics dashboard (below the reader) ---- */
+    /* Analytics dashboard (below the reader) */
     .analytics-dashboard {
       display: none;
       margin-top: 48px;

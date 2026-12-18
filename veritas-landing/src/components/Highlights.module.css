@@ -4,7 +4,7 @@
  * so touch, trackpad and keyboard scrolling work without JavaScript.
  */
 
-/* ---- Track and slides ---- */
+/* Track and slides */
 .carousel {
   position: relative;
 }
@@ -38,7 +38,7 @@
   opacity: 0.25;
 }
 
-/* ---- Slide visual: big figure on a tinted panel ---- */
+/* Slide visual: big figure on a tinted panel */
 .visual {
   position: relative;
   display: grid;
@@ -80,7 +80,7 @@
   color: var(--c-espresso-900);
 }
 
-/* ---- Slide copy ---- */
+/* Slide copy */
 .body {
   display: grid;
   gap: 16px;
@@ -104,7 +104,7 @@
   font-size: 0.95rem;
 }
 
-/* ---- Controls: counter and arrows, bottom right of the carousel ---- */
+/* Controls: counter and arrows, bottom right of the carousel */
 .controls {
   position: absolute;
   right: 0;
@@ -142,7 +142,7 @@
   cursor: default;
 }
 
-/* ---- Responsive: stack the visual above the copy ---- */
+/* Responsive: stack the visual above the copy */
 @media (max-width: 720px) {
   .slide {
     grid-template-columns: minmax(0, 1fr);

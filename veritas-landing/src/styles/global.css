@@ -9,9 +9,7 @@
  */
 @layer reset, tokens, base, utilities;
 
-/* ------------------------------------------------------------------ */
-/* Tokens: the Veritas palette (same values as extension/styles.css)   */
-/* ------------------------------------------------------------------ */
+/* Tokens: the Veritas palette (same values as extension/styles.css) */
 @layer tokens {
   :root {
     /* The page has a single light theme; keep native controls light too. */
@@ -82,9 +80,7 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Reset                                                               */
-/* ------------------------------------------------------------------ */
+/* Reset */
 @layer reset {
   *,
   *::before,
@@ -157,9 +153,7 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Base                                                                */
-/* ------------------------------------------------------------------ */
+/* Base */
 @layer base {
   body {
     background: var(--c-paper);
@@ -204,9 +198,7 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Utilities shared across components                                  */
-/* ------------------------------------------------------------------ */
+/* Utilities shared across components */
 @layer utilities {
   /* Centered column: full width minus the gutters, capped at --container. */
   .container {

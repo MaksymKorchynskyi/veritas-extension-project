@@ -32,7 +32,7 @@
  * @type {BenchmarkArticle[]}
  */
 const COURSEWORK_ARTICLES = [
-  // ---- Category A: quality journalism (expected 60-100) ----
+  // Category A: quality journalism (expected 60-100)
   {
     "id": "A1",
     "cat": "A",
@@ -241,7 +241,7 @@ const COURSEWORK_ARTICLES = [
       "Despite lifting the emergency designation, the WHO emphasized that surveillance and vaccination must continue. The U.S. Centers for Disease Control and Prevention's Dr. Demetre Daskalakis noted that 'ending an emergency does not mean ending vigilance — mpox remains a threat that requires sustained attention and resources.'",
     ]
   },
-  // ---- Category B: biased or low quality (expected 25-60) ----
+  // Category B: biased or low quality (expected 25-60)
   {
     "id": "B1",
     "cat": "B",
@@ -450,7 +450,7 @@ const COURSEWORK_ARTICLES = [
       "Every American deserves access to affordable healthcare without the terrifying threat of financial ruin. This devastating failure of our system is a monstrous betrayal of the basic social contract, and the repulsive greed driving it must be confronted before more families are destroyed.",
     ]
   },
-  // ---- Category C: manipulative or fake (expected 0-30) ----
+  // Category C: manipulative or fake (expected 0-30)
   {
     "id": "C1",
     "cat": "C",
