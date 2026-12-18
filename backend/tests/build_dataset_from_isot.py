@@ -1,14 +1,19 @@
-"""Будує бенчмарк-датасет VERITAS з ISOT Fake News Dataset.
+"""Build the VERITAS benchmark dataset from the ISOT Fake News dataset.
 
-Джерело: Ahmed et al. (2018) — https://www.kaggle.com/datasets/clmentbisaillon/fake-and-real-news-dataset
+Source: Ahmed et al. (2018),
+https://www.kaggle.com/datasets/clmentbisaillon/fake-and-real-news-dataset
 
-Відповідність категорій::
+The script reads `True.csv` and `Fake.csv` from the local kagglehub cache (`DATA_DIR`),
+draws a reproducible sample (`SEED`), splits each article into paragraphs and writes the
+result as Python source to `benchmark_articles_isot.py`, overwriting that file.
 
-    True.csv  (Reuters)                              -> A (якісна журналістика)
-    Fake.csv  subject = politics / left-news          -> B (упереджені / низької якості)
-    Fake.csv  subject = Government News / News / ...  -> C (маніпулятивні / фейкові)
+Category mapping::
 
-Запуск (з каталогу backend)::
+    True.csv  (Reuters)                              -> A (quality journalism)
+    Fake.csv  subject = politics / left-news          -> B (biased / low quality)
+    Fake.csv  subject = Government News / News / ...  -> C (manipulative / fake)
+
+Usage (from the `backend` directory)::
 
     python -m tests.build_dataset_from_isot
 """
@@ -26,41 +31,54 @@ DATA_DIR = Path(
 ).expanduser()
 OUTPUT_FILE = Path(__file__).parent / "benchmark_articles_isot.py"
 
-SEED = 42  # відтворюваність вибірки
+SEED = 42  # fixed seed so the sample is reproducible
 
-N_A = 20  # якісна журналістика
-N_B = 15  # упереджений контент
-N_C = 15  # маніпулятивні / фейкові
+N_A = 20  # quality journalism
+N_B = 15  # biased content
+N_C = 15  # manipulative / fake
 
-# Очікувані діапазони Trust Score
+# Expected Trust Score range per category (inclusive).
 RANGES = {"A": (60, 100), "B": (25, 60), "C": (0, 30)}
 
-# Вигадані URL за категоріями (впливають на репутацію домену)
+# Made-up article URLs per category (ISOT provides none). The domain influences the score
+# through the domain reputation step.
 FAKE_URLS = {
     "A": "https://www.reuters.com/world/article/{id}",
     "B": "https://politicalbias-news.com/articles/{id}",
     "C": "https://conspiracy-daily.info/post/{id}",
 }
 
+# Article quality filters used when sampling.
 MIN_TITLE_CHARS = 15
 MIN_PARAGRAPH_WORDS = 20
 MAX_PARAGRAPH_WORDS = 300
 MIN_SENTENCE_CHARS = 30
 SENTENCES_PER_CHUNK = 2
 
+# A raw CSV row and a generated benchmark article (see benchmark_common.py for the format).
 Row = dict[str, str]
 Article = dict[str, Any]
 
 
 def load_csv(filename: str) -> list[Row]:
-    """Читає CSV-файл датасету ISOT."""
+    """Read one ISOT CSV file from `DATA_DIR` into a list of rows."""
     with (DATA_DIR / filename).open(encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
 def text_to_paragraphs(text: str, min_paras: int = 4, max_paras: int = 7) -> list[str] | None:
-    """Ділить текст статті на абзаци; повертає None, якщо стаття закоротка."""
-    # Прибираємо заголовок Reuters на кшталт "WASHINGTON (Reuters) - "
+    """Split article text into paragraphs suitable for the benchmark.
+
+    Args:
+        text: Raw article body from the CSV.
+        min_paras: Minimum number of usable paragraphs.
+        max_paras: Maximum number of paragraphs to keep.
+
+    Returns:
+        Between `min_paras` and `max_paras` paragraphs, each with an acceptable word
+        count, or `None` if the article is too short or badly structured.
+    """
+    # Drop the Reuters dateline, e.g. "WASHINGTON (Reuters) - ".
     if "(Reuters)" in text[:80]:
         dash = text.find(" - ", 0, 120)
         if dash != -1:
@@ -68,7 +86,8 @@ def text_to_paragraphs(text: str, min_paras: int = 4, max_paras: int = 7) -> lis
 
     raw = [p.strip() for p in text.split("\n") if p.strip()]
 
-    # Якщо лише один великий блок — ділимо за реченнями на фрагменти по 2-3 речення
+    # Too few line breaks: re-split by sentences into chunks of SENTENCES_PER_CHUNK
+    # sentences, keeping a shorter final chunk.
     if len(raw) < min_paras:
         sentences = [
             s.strip()
@@ -98,7 +117,20 @@ def text_to_paragraphs(text: str, min_paras: int = 4, max_paras: int = 7) -> lis
 
 
 def pick_articles(rows: list[Row], n: int, category: str, rng: random.Random) -> list[Article]:
-    """Обирає `n` статей із коректною структурою абзаців."""
+    """Pick up to `n` well-formed articles from `rows` in random order.
+
+    Rows with a short title or unusable paragraphs are skipped. `rows` is shuffled in
+    place.
+
+    Args:
+        rows: Candidate CSV rows.
+        n: Number of articles to pick.
+        category: Benchmark category (`A`, `B` or `C`) assigned to the picked articles.
+        rng: Seeded random generator, shared across categories for reproducibility.
+
+    Returns:
+        Benchmark articles with IDs `<category>1`, `<category>2`, ...
+    """
     rng.shuffle(rows)
     picked: list[Article] = []
     for row in rows:
@@ -127,7 +159,7 @@ def pick_articles(rows: list[Row], n: int, category: str, rng: random.Random) ->
 
 
 def generate_python(articles: list[Article]) -> str:
-    """Генерує вміст `benchmark_articles_isot.py`."""
+    """Render the articles as the Python source of `benchmark_articles_isot.py`."""
     counts = {cat: sum(1 for a in articles if a["category"] == cat) for cat in "ABC"}
     lines = [
         '"""VERITAS Benchmark Dataset (ISOT-based).',
@@ -171,9 +203,9 @@ def generate_python(articles: list[Article]) -> str:
 
 
 def main() -> None:
-    """Збирає вибірку з ISOT та записує `benchmark_articles_isot.py`."""
+    """Sample the ISOT dataset and write `benchmark_articles_isot.py`."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    rng = random.Random(SEED)  # noqa: S311 - відтворювана вибірка, не криптографія
+    rng = random.Random(SEED)  # noqa: S311 - reproducible sampling, not cryptography
 
     logger.info("Loading ISOT dataset...")
     true_rows = load_csv("True.csv")
@@ -185,7 +217,7 @@ def main() -> None:
     cat_a = pick_articles(true_rows, N_A, "A", rng)
     logger.info("  -> Got %d", len(cat_a))
 
-    # B: упереджений контент (politics / left-news — багато суджень, але не відверті фейки)
+    # B: biased content (politics / left-news: opinion-heavy rather than outright fakes).
     fake_b = [r for r in fake_rows if r["subject"] in ("politics", "left-news")]
     logger.info(
         "\nPicking %d articles for Category B (biased, from %d candidates)...", N_B, len(fake_b)
@@ -193,7 +225,7 @@ def main() -> None:
     cat_b = pick_articles(fake_b, N_B, "B", rng)
     logger.info("  -> Got %d", len(cat_b))
 
-    # C: маніпулятивні / фейкові (змови, вигадані новини)
+    # C: manipulative / fake content (conspiracies, fabricated news).
     fake_c = [
         r
         for r in fake_rows

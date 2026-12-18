@@ -1,7 +1,11 @@
-"""Бенчмарк VERITAS на куратованому датасеті курсової роботи (48 статей).
+"""Benchmark VERITAS on the curated coursework dataset (48 articles, 16 per category).
 
-Результати зберігаються у `coursework_results.json` / `coursework_results.csv`
-для дашборду. Запуск (з каталогу backend, сервер має працювати)::
+The articles come from `benchmark_articles_coursework.py`. Results are saved to
+`tests/results/coursework_results.json` and `coursework_results.csv` (plus a timestamped
+copy), which can be loaded into `test_dashboard.html`.
+
+Usage (from the `backend` directory, with the API server running and configured with a
+`GEMINI_API_KEY`)::
 
     python -m tests.benchmark_coursework
 """
@@ -24,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 async def main() -> None:
-    """Запускає бенчмарк курсового датасету та зберігає результати."""
+    """Run the coursework benchmark, log a summary and save the results."""
     configure_logging()
     logger.info("\n%s", RULE)
     logger.info("  VERITAS COURSEWORK BENCHMARK - %s", datetime.now().strftime("%Y-%m-%d %H:%M"))

@@ -1,6 +1,10 @@
-"""Візуалізація результатів бенчмарку VERITAS: графіки з `results/latest_results.csv`.
+"""Plot VERITAS benchmark results from `results/latest_results.csv`.
 
-Запуск (з каталогу backend)::
+Produces four PNG charts in `tests/results/`: mean Trust Score per category, a radar chart
+of the criteria for categories A and C, the per-article score distribution and a heatmap of
+the criteria per article. Most chart titles and labels are in Ukrainian.
+
+Usage (from the `backend` directory, after running `tests.benchmark_articles`)::
 
     python -m tests.visualize_results
 """
@@ -12,7 +16,7 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # неінтерактивний бекенд: графіки лише зберігаються у файли
+matplotlib.use("Agg")  # non-interactive backend: charts are only written to files
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
@@ -33,16 +37,18 @@ COLORS = {
 DEFAULT_COLOR = "#795548"
 BG_COLOR = "#EFE9E1"
 TEXT_COLOR = "#3E2723"
+# Reference lines drawn on the charts (same thresholds as the extension's score colors).
 HIGH_TRUST = 70
 LOW_TRUST = 40
 CRITERIA_KEYS = ["credibility", "transparency", "objectivity"]
+# Category display names (Ukrainian): quality, medium, manipulative, edge cases.
 CATEGORY_NAMES = {"A": "Якісні", "B": "Середні", "C": "Маніпулятивні", "D": "Edge Cases"}
 
 Row = dict[str, str]
 
 
 def load_results() -> list[Row]:
-    """Читає результати бенчмарку; завершує програму, якщо файлу немає."""
+    """Read the latest benchmark results; exit with status 1 if the CSV does not exist."""
     if not CSV_PATH.exists():
         logger.error("No results found at %s", CSV_PATH)
         logger.error("   Run benchmark first: python -m tests.benchmark_articles")
@@ -55,13 +61,14 @@ def load_results() -> list[Row]:
 
 
 def _save(fig_path: Path, bbox_inches: str | None = None) -> None:
+    """Save the current figure at 200 DPI on the chart background color and close it."""
     plt.savefig(fig_path, dpi=200, facecolor=BG_COLOR, bbox_inches=bbox_inches)
     plt.close()
     logger.info("  Saved: %s", fig_path)
 
 
 def chart_trust_by_category(results: list[Row]) -> None:
-    """Стовпчикова діаграма: середній Trust Score за категоріями."""
+    """Plot a bar chart of the mean Trust Score per category, with standard deviation bars."""
     categories: dict[str, list[float]] = {}
     for r in results:
         categories.setdefault(r["category"], []).append(float(r["trust_score"]))
@@ -120,7 +127,7 @@ def chart_trust_by_category(results: list[Row]) -> None:
 
 
 def chart_radar(results: list[Row]) -> None:
-    """Радарна діаграма: порівняння критеріїв категорій A та C."""
+    """Plot a radar chart comparing the mean criteria scores of categories A and C."""
     criteria_labels = ["Точність (Acc)", "Джерела (Auth)", "Об'єктивність (Obj)"]
 
     fig, ax = plt.subplots(figsize=(7, 7), subplot_kw={"polar": True})
@@ -128,7 +135,7 @@ def chart_radar(results: list[Row]) -> None:
     ax.set_facecolor(BG_COLOR)
 
     angles = np.linspace(0, 2 * np.pi, len(CRITERIA_KEYS), endpoint=False).tolist()
-    angles += angles[:1]
+    angles += angles[:1]  # repeat the first point to close the polygon
 
     for cat, color, label in [
         ("A", COLORS["A"], "Якісні (A)"),
@@ -161,7 +168,7 @@ def chart_radar(results: list[Row]) -> None:
 
 
 def chart_scatter(results: list[Row]) -> None:
-    """Точкова діаграма: Trust Score кожної статті з розфарбуванням за категорією."""
+    """Plot every article's Trust Score as a scatter chart colored by category."""
     fig, ax = plt.subplots(figsize=(12, 5))
     fig.patch.set_facecolor(BG_COLOR)
     ax.set_facecolor(BG_COLOR)
@@ -213,7 +220,7 @@ def chart_scatter(results: list[Row]) -> None:
 
 
 def chart_criteria_heatmap(results: list[Row]) -> None:
-    """Теплова карта критеріїв для кожної статті."""
+    """Plot a heatmap of the three criteria scores for every article."""
     criteria_labels = ["Acc", "Auth", "Obj"]
 
     ids = [r["id"] for r in results]
@@ -243,7 +250,7 @@ def chart_criteria_heatmap(results: list[Row]) -> None:
                 va="center",
                 fontsize=9,
                 fontweight="bold",
-                color="white" if value < LOW_TRUST else TEXT_COLOR,
+                color="white" if value < LOW_TRUST else TEXT_COLOR,  # contrast on dark cells
             )
 
     ax.set_title(
@@ -260,7 +267,7 @@ def chart_criteria_heatmap(results: list[Row]) -> None:
 
 
 def main() -> None:
-    """Будує всі графіки за останніми результатами бенчмарку."""
+    """Build all charts from the latest benchmark results."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logger.info("\n%s\n  VERITAS Results Visualizer\n%s", "=" * 50, "=" * 50)
 

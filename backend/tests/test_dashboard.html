@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!--
+  VERITAS benchmark dashboard (manual E2E check).
+
+  Open this file directly in a browser and load a results JSON written by the benchmark
+  scripts (tests/results/latest_results.json or coursework_results.json). Everything runs
+  locally in the page: no server is needed and nothing is uploaded.
+-->
 <html lang="en">
 
 <head>
@@ -9,6 +16,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        /* Design tokens: dark theme palette shared by all components below. */
         :root {
             --bg: #0f1117;
             --surface: #1a1d27;
@@ -27,6 +35,7 @@
             --purple: #a855f7;
         }
 
+        /* Reset and page layout */
         * {
             margin: 0;
             padding: 0;
@@ -46,6 +55,7 @@
             padding: 32px 20px;
         }
 
+        /* Page header */
         .header {
             text-align: center;
             margin-bottom: 40px;
@@ -257,7 +267,7 @@
             color: var(--text-sec);
         }
 
-        /* Article rows */
+        /* Article rows (the column template must match .table-header) */
         .article-row {
             display: grid;
             grid-template-columns: 50px 1fr 80px 80px 80px 80px 50px;
@@ -312,7 +322,7 @@
             border-radius: 2px;
         }
 
-        /* Table header */
+        /* Table header (the column template must match .article-row) */
         .table-header {
             display: grid;
             grid-template-columns: 50px 1fr 80px 80px 80px 80px 50px;
@@ -325,6 +335,7 @@
             font-weight: 600;
         }
 
+        /* File picker, empty state and footer */
         .load-btn {
             display: block;
             margin: 20px auto;
@@ -391,6 +402,11 @@
     </div>
 
     <script>
+        /**
+         * Reads the JSON file chosen in the file picker and renders it.
+         *
+         * @param {Event} event - `change` event of the hidden file input.
+         */
         function loadJSON(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -406,12 +422,28 @@
             reader.readAsText(file);
         }
 
+        /**
+         * Maps a Trust Score to a theme color. Uses the benchmark's 60/30 bands, which
+         * differ from the 70/40 thresholds of the extension popup.
+         *
+         * @param {number|string} score - Trust Score in the 0-100 range.
+         * @returns {string} CSS color value.
+         */
         function getScoreColor(score) {
             if (score >= 60) return 'var(--green)';
             if (score >= 30) return 'var(--yellow)';
             return 'var(--red)';
         }
 
+        /**
+         * Renders summary cards, classification metrics and per-category article tables.
+         *
+         * Only rows with status "OK" are used. The metrics repeat the logic of
+         * `_log_classification_metrics` in benchmark_common.py, and the "✅" checks match
+         * its IN_RANGE_MARK.
+         *
+         * @param {Array<Object>} results - Result rows saved by the benchmark scripts.
+         */
         function renderDashboard(results) {
             const ok = results.filter(r => r.status === 'OK');
             if (!ok.length) { document.getElementById('dashboard').innerHTML = '<p>No valid results found</p>'; return; }
@@ -421,7 +453,7 @@
             const avgScore = (ok.reduce((s, r) => s + r.trust_score, 0) / total).toFixed(1);
             const avgTime = (ok.reduce((s, r) => s + (r.elapsed_s || 0), 0) / total).toFixed(1);
 
-            // Classification metrics (threshold = 40)
+            // Classification metrics: B and C are the "unreliable" class (threshold = 40).
             const THRESHOLD = 40;
             const tp = ok.filter(r => ['B', 'C'].includes(r.category) && r.trust_score < THRESHOLD).length;
             const fp = ok.filter(r => r.category === 'A' && r.trust_score < THRESHOLD).length;
@@ -432,7 +464,7 @@
             const f1 = 2 * precision * recall / Math.max(0.001, precision + recall);
             const accuracy = (tp + tn) / total;
 
-            // Category stats
+            // Per-category score lists and range-hit counts
             const cats = {};
             ok.forEach(r => {
                 if (!cats[r.category]) cats[r.category] = { scores: [], correct: 0, total: 0 };

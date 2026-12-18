@@ -1,6 +1,7 @@
 """VERITAS Coursework Benchmark Dataset.
 
-Curated dataset for academic evaluation of the VERITAS algorithm.
+Curated dataset for academic evaluation of the VERITAS algorithm, used by
+`tests/benchmark_coursework.py`.
 
 Categories:
   A — Quality journalism (verified sources, citations)     Expected: 60–100
@@ -8,6 +9,12 @@ Categories:
   C — Manipulative / fake (conspiracy, fabricated)          Expected: 0–30
 
 Total articles: 48 (16 per category)
+
+Each entry has the benchmark article format described in `benchmark_common.py`: `id`
+(`CW-<category><n>`), `category`, `expected` (inclusive Trust Score range), `title`,
+`url` and `paragraphs`. The same articles are bundled with the browser extension in
+`extension/coursework_articles.js` (in a different order and with shorter keys); keep both
+copies in sync when editing the texts.
 """
 
 from typing import Any

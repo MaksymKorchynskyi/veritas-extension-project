@@ -1,3 +1,10 @@
+"""Tests for `process_article`: orchestration, BRS inputs, fallbacks and the final summary.
+
+Every collaborator of the pipeline (claim extraction, domain reputation, cross-verification,
+the metrics agent and the summary agent) is replaced by a stub via `install`, so these tests
+check how results are combined rather than what the agents return.
+"""
+
 from typing import Any
 
 import pytest
@@ -20,6 +27,8 @@ from app.services.scoring import (
     calculate_transparency,
 )
 
+# Canned cross-verification output with one claim of each status. CV_HIGHLIGHT is the
+# highlight produced for the contradicted claim in paragraph 2.
 DETAILS: list[ClaimDetail] = [
     {
         "paragraph_id": 1,
@@ -47,11 +56,18 @@ JUDGE = JudgeEvaluation(
 
 
 class Summary(BaseModel):
+    """Stand-in for the pipeline's summary schema returned by the stubbed `run_agent`."""
+
     summary: str
 
 
 class Stubs:
-    """Collects what the pipeline sent to its collaborators."""
+    """Collects what the pipeline sent to its collaborators.
+
+    Attributes:
+        judge_inputs: Arguments passed to `extract_article_metrics`.
+        summary_prompt: Prompt passed to the summary agent.
+    """
 
     def __init__(self) -> None:
         self.judge_inputs: dict[str, Any] = {}
@@ -67,6 +83,24 @@ def install(
     judge: JudgeEvaluation | None = JUDGE,
     summary: Summary | Exception | None = None,
 ) -> Stubs:
+    """Replace the pipeline's collaborators with stubs and return the call recorder.
+
+    Each keyword sets what the corresponding stub returns. For `facts`, `reputation` and
+    `verification`, `None` selects a healthy canned result; for `judge` and `summary`,
+    `None` simulates an agent that returned nothing. Passing an exception as `facts`,
+    `reputation` or `summary` makes that stub raise it.
+
+    Args:
+        monkeypatch: Pytest fixture used to patch `app.services.pipeline`.
+        facts: Result of claim extraction (default: three claims).
+        reputation: Result of the domain reputation check (default: trust index 0.9).
+        verification: Result of `verify_claims` (default: `DETAILS`).
+        judge: Result of the article metrics agent (default: `JUDGE`).
+        summary: Result of the summary agent (default: `None`).
+
+    Returns:
+        A `Stubs` instance that records the inputs of the metrics and summary agents.
+    """
     stubs = Stubs()
     claims = [VerifiableClaim(paragraph_id=i, claim_text=f"claim {i}") for i in (1, 2, 3)]
     facts = FactExtraction(verifiable_claims=claims) if facts is None else facts
@@ -115,12 +149,13 @@ def install(
 async def test_full_flow_scores_and_response(
     monkeypatch: pytest.MonkeyPatch, article_request: AnalysisRequest
 ) -> None:
+    """Happy path: scores, highlights, claims and agent inputs are wired through correctly."""
     stubs = install(monkeypatch, summary=Summary(summary="final summary"))
     result = await pipeline.process_article(article_request)
 
     credibility = calculate_credibility(1, 1, 0.9, 4, 2, 1)
     transparency = calculate_transparency(4)
-    objectivity = calculate_objectivity(2, 20)
+    objectivity = calculate_objectivity(2, 20)  # 20 words in the `article_request` fixture
     assert result.criteria.credibility == round(credibility, 1)
     assert result.criteria.transparency == round(transparency, 1)
     assert result.criteria.objectivity == round(objectivity, 1)
@@ -158,6 +193,7 @@ async def test_full_flow_scores_and_response(
 async def test_word_count_ignores_paragraph_id_markers(
     monkeypatch: pytest.MonkeyPatch, article_request: AnalysisRequest
 ) -> None:
+    """`total_words` counts the paragraph text only, not the `[ID: n]` prompt markers."""
     install(monkeypatch, summary=Summary(summary="s"))
     result = await pipeline.process_article(article_request)
     assert result.scoring_inputs is not None
@@ -167,6 +203,7 @@ async def test_word_count_ignores_paragraph_id_markers(
 async def test_unverified_count_is_based_on_claims_actually_checked(
     monkeypatch: pytest.MonkeyPatch, article_request: AnalysisRequest
 ) -> None:
+    """Claims beyond the verification limit are not counted as unverified evidence."""
     many_claims = FactExtraction(
         verifiable_claims=[VerifiableClaim(paragraph_id=1, claim_text=f"c{i}") for i in range(7)]
     )
@@ -185,6 +222,7 @@ async def test_unverified_count_is_based_on_claims_actually_checked(
 async def test_failed_claim_extraction_and_reputation_use_neutral_defaults(
     monkeypatch: pytest.MonkeyPatch, article_request: AnalysisRequest
 ) -> None:
+    """Exceptions in the parallel evidence step degrade to no claims and a 0.5 domain trust."""
     install(
         monkeypatch,
         facts=RuntimeError("boom"),
@@ -212,6 +250,7 @@ async def test_summary_failure_falls_back_to_metrics_explainer(
 async def test_metrics_agent_failure_returns_neutral_degraded_response(
     monkeypatch: pytest.MonkeyPatch, article_request: AnalysisRequest
 ) -> None:
+    """Without metrics the result is a neutral 50/50/50 response with no `scoring_inputs`."""
     install(monkeypatch, judge=None)
     result = await pipeline.process_article(article_request)
     assert result.trust_score == 50
