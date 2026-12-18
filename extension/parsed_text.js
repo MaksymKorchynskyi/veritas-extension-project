@@ -1,5 +1,153 @@
+/**
+ * @file Controller for the VERITAS article reader page (`parsed_text.html`).
+ *
+ * The page is an extension page that the popup opens in a new tab. It has three tabs:
+ *
+ * - **Reader**: renders the paragraphs the content script extracted from the article,
+ *   marks the paragraphs flagged by the backend and shows the trust score, the criteria
+ *   breakdown with step-by-step BRS formulas, the AI summary and the analytics dashboard.
+ * - **Test dashboard**: runs the bundled benchmark datasets (ISOT and the coursework set)
+ *   through the backend one article at a time and scores them against expected ranges.
+ * - **Write & analyze**: sends an article typed by the user to the backend and renders the
+ *   result with the same components as the reader.
+ *
+ * Data sources:
+ * - Query parameters: `tabId`, `articleUrl` (URI-encoded) and an optional `tab`
+ *   (`tests` | `write`) that selects the initial tab.
+ * - `chrome.storage.local`: the per-tab analysis state `state_<tabId>` written by
+ *   background.js, and the UI language `appLanguage` shared with the popup.
+ * - The `GET_CACHED_FULL` runtime message, answered by background.js from its URL-keyed
+ *   result cache. It is the fallback when the per-tab state is gone (background.js clears
+ *   it as soon as the tab navigates elsewhere).
+ * - `POST ${VERITAS_API_BASE_URL}/analyze` for the test dashboard and the write tab.
+ *
+ * Globals provided by scripts loaded before this one (see parsed_text.html):
+ * `VERITAS_API_BASE_URL` from config.js and `COURSEWORK_ARTICLES` from coursework_articles.js.
+ *
+ * The formulas displayed here mirror backend/app/services/scoring.py (Beta Reputation
+ * System, Jøsang & Ismail 2002); keep both in sync.
+ */
 
+/**
+ * A paragraph extracted from the article page by the content script.
+ *
+ * @typedef {Object} Paragraph
+ * @property {number} id - Paragraph ID; the backend refers to it as `paragraph_id`.
+ * @property {string} text - Plain text of the paragraph.
+ */
 
+/**
+ * A paragraph flagged by the backend (`Highlight` in backend/app/models/schemas.py).
+ *
+ * @typedef {Object} Highlight
+ * @property {number} paragraph_id - ID of the flagged paragraph.
+ * @property {'warning'|'risk'} severity - `warning` for bias or unverified content,
+ *   `risk` for manipulation or contradicted claims.
+ * @property {string} [category] - Short label in the article's language.
+ * @property {string} [reason] - One- or two-sentence explanation.
+ */
+
+/**
+ * Raw inputs of the BRS formulas (`ScoringInputs` in backend/app/models/schemas.py).
+ *
+ * @typedef {Object} ScoringInputs
+ * @property {number} n_confirmed - Claims confirmed by cross-verification.
+ * @property {number} n_contradicted - Claims contradicted by cross-verification.
+ * @property {number} n_unverified - Claims that could not be verified.
+ * @property {number} domain_trust - Domain reputation used as the BRS base rate (0..1).
+ * @property {number} citations_count - Named citations found in the article.
+ * @property {number} emotional_words_count - Manipulative or emotional phrases found.
+ * @property {number} total_words - Word count of the article text.
+ * @property {string[]} found_citations - Text snippets of the citations.
+ * @property {string[]} found_emotional_words - The manipulative phrases themselves.
+ */
+
+/**
+ * A factual claim extracted from the article and checked against web search results.
+ *
+ * @typedef {Object} ExtractedClaim
+ * @property {number} paragraph_id - Paragraph the claim comes from.
+ * @property {string} claim_text - The claim as extracted by the LLM.
+ * @property {'CONFIRMED'|'CONTRADICTED'|'UNVERIFIED'} status - Cross-verification verdict.
+ * @property {string|null} evidence_url - URL of the first search result used as evidence.
+ */
+
+/**
+ * Response of `POST /analyze` (`AnalysisResponse` in backend/app/models/schemas.py).
+ *
+ * @typedef {Object} AnalysisResponse
+ * @property {number} trust_score - Final trust score (0..100).
+ * @property {{credibility: number, transparency: number, objectivity: number}} criteria -
+ *   Per-criterion BRS scores (0..100).
+ * @property {string} explainer - Human-readable AI summary.
+ * @property {Highlight[]} highlights - Flagged paragraphs.
+ * @property {ScoringInputs|null} scoring_inputs - Formula inputs; `null` in the backend's
+ *   neutral fallback response.
+ * @property {ExtractedClaim[]} extracted_claims - Claims and their verdicts.
+ * @property {Object<string, *>} ml_metrics - Optional ML metrics (`fake_news_prob`,
+ *   `clickbait_prob`, `sentiment`). The current backend always returns an empty object.
+ */
+
+/**
+ * Per-tab analysis state that background.js stores under `state_<tabId>`.
+ *
+ * @typedef {Object} TabState
+ * @property {'analyzing'|'complete'|'error'} status - Progress of the analysis.
+ * @property {string} [url] - URL of the analyzed page.
+ * @property {Paragraph[]} [extractedParagraphs] - Paragraphs sent to the backend.
+ * @property {string} [extractedText] - Plain-text fallback rendered when no paragraph list
+ *   is available. The current background.js does not write it.
+ * @property {string} [articleTitle] - Article title reported by the content script.
+ * @property {AnalysisResponse} [result] - Backend response, once the analysis is complete.
+ */
+
+/**
+ * A benchmark article and the trust-score range it is expected to land in.
+ *
+ * @typedef {Object} BenchmarkArticle
+ * @property {string} id - Category letter plus index, e.g. `A1`.
+ * @property {'A'|'B'|'C'} cat - A: quality journalism, B: biased or low quality,
+ *   C: manipulative or fake.
+ * @property {[number, number]} expect - Inclusive trust-score range that counts as a pass.
+ * @property {string} title - Article headline.
+ * @property {string} url - Article URL; only its domain matters, because it feeds the
+ *   domain-reputation step.
+ * @property {string[]} paragraphs - Article body, one string per paragraph.
+ */
+
+/**
+ * Outcome of one benchmark article. Scored runs carry the score fields; runs that ran out
+ * of attempts carry `status: 'exception'` and `error` instead.
+ *
+ * @typedef {Object} TestResult
+ * @property {string} id - Benchmark article ID.
+ * @property {'A'|'B'|'C'} cat - Benchmark category.
+ * @property {string} [title] - Article headline.
+ * @property {number} [score] - Trust score returned by the backend.
+ * @property {string} [expected] - Expected range formatted as `lo-hi`.
+ * @property {boolean} [pass] - Whether `score` falls inside the expected range.
+ * @property {string} [elapsed] - Request duration in seconds, one decimal place.
+ * @property {number} [acc] - Credibility score.
+ * @property {number} [auth] - Transparency score.
+ * @property {number} [obj] - Objectivity score.
+ * @property {number} [highlights] - Number of highlights returned.
+ * @property {AnalysisResponse} [full_response] - Raw backend response.
+ * @property {'exception'} [status] - Set when every attempt failed.
+ * @property {string} [error] - Message of the last error.
+ */
+
+// ---------------------------------------------------------------------------
+// Localization
+// ---------------------------------------------------------------------------
+
+/**
+ * UI strings of the reader page, keyed by language code and then by message key.
+ *
+ * Static markup opts in with `data-i18n` (text content) or `data-i18n-placeholder`;
+ * dynamic markup calls {@link t}. The popup keeps its own dictionary in popup.js.
+ *
+ * @type {Object<string, Object<string, string>>}
+ */
 const ptTranslations = {
   "uk": {
     "brand_sub": "Аналіз Статей",
@@ -159,13 +307,35 @@ const ptTranslations = {
   }
 };
 
+/**
+ * Active UI language code (`uk` or `en`), persisted as `appLanguage` in chrome.storage.local.
+ *
+ * @type {string}
+ */
 let ptCurrentLanguage = 'uk';
 
+/**
+ * Looks up a UI string in the active language.
+ *
+ * An unknown language falls back to Ukrainian, a missing key to English, and a key missing
+ * from both dictionaries is returned as is.
+ *
+ * @param {string} key - Message key in {@link ptTranslations}.
+ * @returns {string} The localized string.
+ */
 function t(key) {
   const dict = ptTranslations[ptCurrentLanguage] || ptTranslations["uk"];
   return dict[key] || ptTranslations["en"][key] || key;
 }
 
+/**
+ * Applies the active language to static markup: the text of every `[data-i18n]` element and
+ * the placeholder of every `[data-i18n-placeholder]` field. Keys missing from the dictionary
+ * leave the element untouched.
+ *
+ * Dynamic content reads {@link t} when it is rendered, so it keeps its language until it is
+ * rendered again.
+ */
 function applyPageTranslations() {
   const dict = ptTranslations[ptCurrentLanguage] || ptTranslations["uk"];
   document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -178,13 +348,19 @@ function applyPageTranslations() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Page bootstrap and navigation
+// ---------------------------------------------------------------------------
+
+// Restores the saved UI language, wires the language switcher and points the
+// "Back to article" button at the analyzed page (the button is hidden without a URL).
 (async () => {
   try {
     const storage = await chrome.storage.local.get(['appLanguage']);
     if (storage.appLanguage) {
       ptCurrentLanguage = storage.appLanguage;
     }
-  } catch (e) { }
+  } catch (e) { /* chrome.storage is unavailable outside the extension; keep the default. */ }
 
   const langSelect = document.getElementById('pageLangSelect');
   if (langSelect) {
@@ -194,7 +370,7 @@ function applyPageTranslations() {
       ptCurrentLanguage = e.target.value;
       try {
         await chrome.storage.local.set({ appLanguage: ptCurrentLanguage });
-      } catch (ex) { }
+      } catch (ex) { /* Persisting is best effort; the switch still applies to this page. */ }
       applyPageTranslations();
     });
   }
@@ -215,7 +391,7 @@ function applyPageTranslations() {
   }
 })();
 
-
+// Tab switching: a `.tab-btn[data-tab="X"]` button activates the `#tab-X` panel.
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -225,7 +401,10 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   });
 });
 
+/** Query parameters of this page; the reader bootstrap below also reads `tabId` from them. */
 const urlParams = new URLSearchParams(window.location.search);
+
+// Optional deep link: `?tab=tests` or `?tab=write` opens that tab instead of the reader.
 if (urlParams.get('tab') === 'tests') {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -238,6 +417,13 @@ if (urlParams.get('tab') === 'tests') {
   document.getElementById('tab-write').classList.add('active');
 }
 
+// ---------------------------------------------------------------------------
+// Reader tab
+// ---------------------------------------------------------------------------
+
+// Loads the analyzed article and renders the reader. The data comes from the per-tab
+// state first and from background.js's URL-keyed cache second; without either, the
+// page shows an explanatory error instead of the reader.
 (async () => {
   const tabId = urlParams.get('tabId');
   const articleUrl = urlParams.get('articleUrl') ? decodeURIComponent(urlParams.get('articleUrl')) : null;
@@ -251,6 +437,14 @@ if (urlParams.get('tab') === 'tests') {
   const headerEl = document.getElementById('pt-header');
   const errorContainer = document.getElementById('pt-error-container');
 
+  /**
+   * Hides the reader and shows an error card instead.
+   *
+   * @param {string} icon - Emoji shown above the title.
+   * @param {string} title - Localized error title.
+   * @param {string} message - Error message. It is inserted as HTML, so callers must escape
+   *   untrusted text (see {@link esc}).
+   */
   function showError(icon, title, message) {
     headerEl.style.display = 'none';
     layoutEl.style.display = 'none';
@@ -262,9 +456,12 @@ if (urlParams.get('tab') === 'tests') {
     return;
   }
 
+  /** @type {TabState|null} */
   let state = null;
+  /** @type {AnalysisResponse|null} */
   let analysisResult = null;
 
+  // 1. Per-tab state written by background.js while it analyzed the tab.
   if (tabId) {
     try {
       const data = await chrome.storage.local.get(`state_${tabId}`);
@@ -279,6 +476,8 @@ if (urlParams.get('tab') === 'tests') {
     }
   }
 
+  // 2. URL-keyed result cache, which outlives the per-tab state (that state is cleared when
+  //    the tab navigates away).
   if (!state && articleUrl) {
     try {
       const response = await new Promise((resolve) => {
@@ -310,8 +509,9 @@ if (urlParams.get('tab') === 'tests') {
   try {
     const effectiveUrl = state.url || articleUrl || '';
     let hostname = 'Unknown';
-    try { hostname = new URL(effectiveUrl).hostname.replace('www.', ''); } catch (_) { }
+    try { hostname = new URL(effectiveUrl).hostname.replace('www.', ''); } catch (_) { /* Keep 'Unknown' for an invalid URL. */ }
 
+    // Without a stored title, the source domain serves as the heading.
     const articleTitle = state.articleTitle || '';
     if (articleTitle) {
       titleEl.textContent = articleTitle;
@@ -323,6 +523,8 @@ if (urlParams.get('tab') === 'tests') {
     sourceDomainEl.textContent = hostname;
     urlEl.href = effectiveUrl;
 
+    // Index highlights by paragraph ID. When several highlights target one paragraph, the
+    // paragraph is styled by the last of them, while the sidebar still lists all of them.
     const highlightMap = {};
     const actualHighlights = [];
     if (analysisResult?.highlights?.length) {
@@ -334,6 +536,8 @@ if (urlParams.get('tab') === 'tests') {
       }
     }
 
+    // Render each paragraph with its ID label and, if flagged, a severity badge that toggles
+    // a tooltip with the reason. All article and backend text goes through esc().
     let fullText = '';
     if (state.extractedParagraphs?.length) {
       let h = '';
@@ -362,6 +566,7 @@ if (urlParams.get('tab') === 'tests') {
       contentEl.innerHTML = h;
       document.getElementById('pt-paras').textContent = state.extractedParagraphs.length;
     } else {
+      // Plain-text fallback: no per-paragraph highlights; paragraphs are counted by blank lines.
       fullText = state.extractedText;
       contentEl.innerHTML = `<div class="raw-text">${esc(state.extractedText)}</div>`;
       document.getElementById('pt-paras').textContent = state.extractedText.split('\n\n').filter(p => p.trim()).length;
@@ -373,6 +578,7 @@ if (urlParams.get('tab') === 'tests') {
 
     layoutEl.style.display = 'grid';
 
+    // Badge click toggles its tooltip; at most one tooltip is open at a time.
     contentEl.querySelectorAll('.hl-badge').forEach(badge => {
       badge.addEventListener('click', () => {
         const tooltipId = badge.dataset.tooltip;
@@ -387,6 +593,7 @@ if (urlParams.get('tab') === 'tests') {
 
     const sidebar = document.getElementById('pt-sidebar');
 
+    // `sb` is the ID prefix of the static sidebar markup in parsed_text.html.
     if (analysisResult) {
       renderAnalysisSidebar(analysisResult, actualHighlights, 'sb', contentEl);
       renderAnalyticsDashboard(analysisResult, 'pt-analytics');
@@ -400,12 +607,37 @@ if (urlParams.get('tab') === 'tests') {
   }
 })();
 
+// ---------------------------------------------------------------------------
+// HTML helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Escapes text for insertion into HTML element content by letting the DOM serialize it.
+ * `&`, `<`, `>` and non-breaking spaces are encoded; quotes are not (see {@link escAttr}).
+ *
+ * @param {string} t - Text to escape.
+ * @returns {string} HTML-safe text.
+ */
 function esc(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
 
+/**
+ * Escapes text for use inside a quoted HTML attribute value.
+ *
+ * @param {string} t - Text to escape.
+ * @returns {string} Text with `&`, `<`, `>`, `"` and `'` escaped.
+ */
 function escAttr(t) {
   return esc(t).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/**
+ * Accepts a URL only if it uses the `http:` or `https:` scheme, so links coming from the
+ * backend cannot put `javascript:` or other schemes into an `href`.
+ *
+ * @param {string} value - Candidate URL.
+ * @returns {string} The normalized absolute URL, or an empty string if the value is not a
+ *   valid HTTP(S) URL.
+ */
 function safeHttpUrl(value) {
   try {
     const url = new URL(value);
@@ -415,17 +647,42 @@ function safeHttpUrl(value) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Analysis sidebar
+// ---------------------------------------------------------------------------
+
+/**
+ * Fills a sidebar with an analysis result: trust score, criteria bars with expandable BRS
+ * formula panels, the list of flagged paragraphs, optional ML metrics and the AI summary.
+ *
+ * Elements are looked up by ID prefix (`<prefix>-score`, `-criteria`, `-highlights`,
+ * `-highlights-card`, `-ml-card`, `-ml-metrics`, `-explainer`, `-explainer-card`), so one
+ * renderer serves both the reader (`sb`, static markup in parsed_text.html) and the write tab
+ * (`write`, markup built by {@link renderWriteResults}). Missing elements are skipped and
+ * cards without data are hidden.
+ *
+ * @param {AnalysisResponse} analysisResult - Backend response to render.
+ * @param {Highlight[]} actualHighlights - Highlights that reference a paragraph.
+ * @param {string} prefix - ID prefix of the target sidebar.
+ * @param {HTMLElement|null} contentEl - Container of the rendered paragraphs. Clicking a
+ *   flagged item scrolls to its paragraph there; pass `null` to disable that.
+ */
 function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, contentEl) {
   const score = analysisResult.trust_score || 0;
   const scoreEl = document.getElementById(prefix + '-score');
   if (scoreEl) {
+    // Same color bands as the popup: >= 70 credible, >= 40 caution, otherwise high risk.
     scoreEl.textContent = Math.round(score);
     scoreEl.classList.remove('score-high', 'score-mid', 'score-low');
     scoreEl.classList.add(score >= 70 ? 'score-high' : score >= 40 ? 'score-mid' : 'score-low');
   }
 
+  // `scoring_inputs` is null in the backend's neutral fallback; the formula panels are then
+  // omitted (see `hasInputs` below).
   const si = analysisResult.scoring_inputs || {};
 
+  // `weight` records each criterion's share in the final weighted sum (aggregate_trust_score
+  // in scoring.py); it is informational and not rendered.
   const c = analysisResult.criteria || {};
   const criteriaData = [
     { key: 'credibility', name: t('cr_accuracy'), value: c.credibility, weight: '50%' },
@@ -433,7 +690,19 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
     { key: 'objectivity', name: t('cr_objectivity'), value: c.objectivity, weight: '20%' }
   ];
 
+  /**
+   * Builds the step-by-step BRS derivation shown when a criterion row is expanded.
+   *
+   * Recomputes E(p) = (r + W·a) / (r + s + W) from the scoring inputs with the evidence
+   * weights of backend/app/services/scoring.py. The raw recomputed value is shown next to
+   * the rounded score the backend actually returned (`val`).
+   *
+   * @param {'credibility'|'transparency'|'objectivity'} key - Criterion to explain.
+   * @param {number} val - Backend score of that criterion (0..100).
+   * @returns {string} HTML of the formula panel, or an empty string for an unknown key.
+   */
   function buildFormulaHTML(key, val) {
+    // Missing inputs fall back to zero counts and the neutral domain trust of 0.5.
     const nConf = si.n_confirmed || 0;
     const nContra = si.n_contradicted || 0;
     const nUnv = si.n_unverified || 0;
@@ -443,6 +712,9 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
     const tw = si.total_words || 0;
 
     if (key === 'credibility') {
+      // Positive evidence: confirmed claims (1.0) and citations (0.2). Negative evidence:
+      // contradicted claims (1.0), emotional phrases (0.3) and unverified claims (0.4).
+      // The base rate `a` is the domain trust.
       const r = (nConf * 1.0 + cit * 0.2).toFixed(1);
       const s = (nContra * 1.0 + emo * 0.3 + nUnv * 0.4).toFixed(1);
       const W = 2;
@@ -458,6 +730,8 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
         <div class="formula-result">= <span class="result-val">${raw}</span> → <span class="result-val">${Math.round(val)}</span></div>`;
     }
     if (key === 'transparency') {
+      // Citations are the only evidence (s = 0); the conservative base rate a = 0.3 makes an
+      // article earn its transparency through citations.
       const raw = ((cit + 2 * 0.3) / (cit + 2) * 100).toFixed(1);
       return `<div class="formula-title">${t('formula_title')}: E(p) = (r + W·a) / (r + s + W)</div>
         <div class="formula-equation">
@@ -469,6 +743,8 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
         <div class="formula-result">= <span class="result-val">${raw}</span> → <span class="result-val">${Math.round(val)}</span></div>`;
     }
     if (key === 'objectivity') {
+      // Observation window of K slots (one per 50 words, at least 8). Each emotional phrase
+      // fills a negative slot, the remaining slots count as positive; neutral base rate 0.5.
       const K = Math.max(8, Math.floor(tw / 50));
       const sVal = Math.min(emo, K);
       const rVal = K - sVal;
@@ -487,6 +763,8 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
     return '';
   }
 
+  // One row per criterion: name, colored bar and score. With scoring inputs present, each row
+  // is followed by its hidden formula panel and toggles it on click.
   const criteriaList = document.getElementById(prefix + '-criteria');
   if (criteriaList) {
     criteriaList.innerHTML = criteriaData.map((cr, idx) => {
@@ -502,6 +780,7 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
       ${hasInputs ? `<div class="formula-panel" id="${panelId}">${buildFormulaHTML(cr.key, val)}</div>` : ''}`;
     }).join('');
 
+    // Accordion: opening one formula panel closes the others.
     criteriaList.querySelectorAll('.criteria-item[data-panel]').forEach(item => {
       item.addEventListener('click', () => {
         const panelId = item.dataset.panel;
@@ -531,6 +810,7 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
       </li>`;
     }).join('');
 
+    // Clicking an item scrolls its paragraph into view and outlines it for two seconds.
     if (contentEl) {
       hlList.querySelectorAll('.hl-summary-item').forEach(item => {
         item.addEventListener('click', () => {
@@ -549,6 +829,8 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
     hlCard.style.display = 'none';
   }
 
+  // Optional ML metrics card. The current backend returns an empty `ml_metrics` object, so the
+  // card stays hidden. Probabilities are colored inversely: higher means riskier.
   const mlCard = document.getElementById(prefix + '-ml-card');
   const mlList = document.getElementById(prefix + '-ml-metrics');
   if (analysisResult.ml_metrics && Object.keys(analysisResult.ml_metrics).length > 0 && mlList) {
@@ -594,7 +876,21 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
 
 }
 
+// ---------------------------------------------------------------------------
+// Analytics dashboard
+// ---------------------------------------------------------------------------
 
+/**
+ * Renders the full-width analytics section below the reader: a strip with every scoring
+ * input, one card per criterion with its complete BRS derivation, the citations and
+ * manipulative phrases the metrics agent found, and the cross-verification verdict of each
+ * extracted claim, linked to its evidence when that is a safe HTTP(S) URL.
+ *
+ * The section stays hidden when the response carries no scoring inputs (backend fallback).
+ *
+ * @param {AnalysisResponse} analysisResult - Backend response to render.
+ * @param {string} containerId - ID of the container; it is shown via the `visible` class.
+ */
 function renderAnalyticsDashboard(analysisResult, containerId) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -602,6 +898,9 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
   const si = analysisResult.scoring_inputs || {};
   const c = analysisResult.criteria || {};
   if (!si.total_words) { container.classList.remove('visible'); return; }
+
+  // Raw BRS values, recomputed with the same weights as buildFormulaHTML() in
+  // renderAnalysisSidebar() and backend/app/services/scoring.py.
 
   const nConf = si.n_confirmed || 0;
   const nContra = si.n_contradicted || 0;
@@ -629,8 +928,11 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
 
   let html = '';
 
+  // The header is rendered empty and only adds spacing; the `analytics_title` and
+  // `analytics_subtitle` strings are not used.
   html += `<div class="analytics-header"></div>`;
 
+  // Strip with every raw scoring input.
   html += `<div class="scoring-strip">
     <div class="scoring-strip-item">
       <span class="scoring-strip-val" style="color:var(--green)">${nConf}</span>
@@ -662,6 +964,7 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
     </div>
   </div>`;
 
+  // One card per criterion with the complete derivation.
   html += `<div class="formulas-grid">`;
 
   html += `<div class="formula-card">
@@ -716,8 +1019,9 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
     <div class="formula-card-result">= <span class="result-val" style="color:${objColor}">${objRaw} → ${Math.round(c.objectivity || 0)}</span></div>
   </div>`;
 
-  html += `</div>`; // close formulas-grid
+  html += `</div>`; // Closes .formulas-grid.
 
+  // Evidence the metrics agent extracted: citations and manipulative phrases.
   html += `<div class="evidence-section">`;
 
   const cits = si.found_citations || [];
@@ -754,8 +1058,10 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
     html += `<p class="no-evidence">${t('analytics_no_data')}</p>`;
   }
   html += `</div>`;
-  html += `</div>`; // close evidence-section
+  html += `</div>`; // Closes .evidence-section.
 
+  // Cross-verification verdicts. The status doubles as the badge modifier class
+  // (`.cv-badge.confirmed` etc.); evidence links are limited to HTTP(S) via safeHttpUrl().
   const claims = analysisResult.extracted_claims || [];
   if (claims.length > 0) {
     html += `<div class="cv-section">
@@ -795,9 +1101,24 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
   container.classList.add('visible');
 }
 
+// ---------------------------------------------------------------------------
+// Test dashboard: benchmark datasets and runner
+// ---------------------------------------------------------------------------
 
+/** Backend analysis endpoint used by the test dashboard and the write tab. */
 const API = `${VERITAS_API_BASE_URL}/analyze`;
 
+/**
+ * Dataset 1: 50 articles sampled from the ISOT Fake News Dataset (Ahmed et al., 2018):
+ * 20 Reuters articles (A), 15 biased or low-quality articles (B) and 15 manipulative or
+ * fake articles (C).
+ *
+ * The same articles as backend/tests/benchmark_articles_isot.py, which is generated by
+ * backend/tests/build_dataset_from_isot.py; keep both copies in sync. The URLs are
+ * synthetic: they only give each category a domain for the reputation step.
+ *
+ * @type {BenchmarkArticle[]}
+ */
 const ARTICLES = [
   {
     "id": "A1",
@@ -1560,9 +1881,22 @@ const ARTICLES = [
   },
 ];
 
+/**
+ * Articles of the dataset shown in the dashboard.
+ *
+ * @type {BenchmarkArticle[]}
+ */
 let currentArticles = ARTICLES;
+
+/** Selected dataset: 1 = ISOT ({@link ARTICLES}), 2 = coursework (`COURSEWORK_ARTICLES`). */
 let currentDataset = 1;
 
+/**
+ * Switches the dashboard to another dataset and clears the results of the previous run.
+ * Falls back to the ISOT set if coursework_articles.js is not loaded.
+ *
+ * @param {number} num - 1 for ISOT, 2 for the coursework dataset.
+ */
 function switchDataset(num) {
   currentDataset = num;
   currentArticles = (num === 2 && typeof COURSEWORK_ARTICLES !== 'undefined') ? COURSEWORK_ARTICLES : ARTICLES;
@@ -1574,6 +1908,14 @@ function switchDataset(num) {
   renderArticles();
 }
 
+/**
+ * Renders the current dataset as rows grouped by category, each followed by a hidden detail
+ * panel. Clicking a row that already has results expands its panel; only one panel is open
+ * at a time.
+ *
+ * A category header is emitted whenever the category changes, so the dataset is expected to
+ * be sorted by category.
+ */
 function renderArticles() {
   const c = document.getElementById('testArticlesContainer');
   const cats = {
@@ -1618,6 +1960,8 @@ function renderArticles() {
     });
   });
 }
+
+// Show the default (ISOT) dataset on load.
 renderArticles();
 
 document.getElementById('runAllBtn').addEventListener('click', runAllTests);
@@ -1625,15 +1969,40 @@ document.getElementById('exportBtn').addEventListener('click', exportCSV);
 document.getElementById('dsBtn1').addEventListener('click', () => switchDataset(1));
 document.getElementById('dsBtn2').addEventListener('click', () => switchDataset(2));
 
+/**
+ * Results of the current or last run, in execution order.
+ *
+ * @type {TestResult[]}
+ */
 let testResults = [];
+
+/** Set by the [Stop] control; checked after each article and after a failed attempt. */
 let stopTestingFlag = false;
 
+/**
+ * Runs every article of the current dataset through `POST /analyze`, one at a time, and
+ * renders per-article results, progress and the final summary.
+ *
+ * The run is deliberately slow to stay within the LLM API rate limits:
+ * - HTTP 429 waits 120 s and HTTP 503 waits 20 s before the next attempt;
+ * - the backend's neutral fallback response waits 90 s and is retried;
+ * - network and other HTTP errors wait 30 s and are retried;
+ * - consecutive articles are 60 s apart.
+ *
+ * Every request counts toward the limit of five attempts. An article whose last attempt
+ * throws is recorded as an error; if the last attempt ends in a quota wait instead, no
+ * result is recorded for it.
+ *
+ * @returns {Promise<void>} Resolves when the run finishes or is stopped.
+ */
 async function runAllTests() {
   stopTestingFlag = false;
   const btn = document.getElementById('runAllBtn');
   btn.disabled = true;
   btn.innerHTML = '⏳ Running... <span id="stopBtn" style="margin-left:10px; cursor:pointer; text-decoration:underline; color:#ff4d4d;">[Stop]</span>';
-  
+
+  // The [Stop] control lives inside the run button; stopPropagation() keeps its click from
+  // bubbling up to the button's own handler. The run stops at the next checkpoint.
   const stopBtn = document.getElementById('stopBtn');
   stopBtn.onclick = (e) => {
     e.stopPropagation();
@@ -1646,6 +2015,7 @@ async function runAllTests() {
   document.getElementById('progressWrap').style.display = 'block';
   document.getElementById('summarySection').style.display = 'none';
 
+  // Reset every row to the waiting state.
   currentArticles.forEach(a => {
     const row = document.getElementById('row-' + a.id);
     if (row) {
@@ -1668,10 +2038,14 @@ async function runAllTests() {
     document.getElementById('progressFill').style.width = ((i) / currentArticles.length * 100) + '%';
     document.getElementById('progressText').textContent = (i + 1) + ' / ' + currentArticles.length + ' — ' + a.id;
 
+    // Same request shape as the extension sends, with 1-based paragraph IDs and a minimal
+    // `html_content` built from the paragraphs (the field is required by the API). The
+    // benchmark articles are English, so the response language is fixed to English.
     const paragraphs = a.paragraphs.map((p, idx) => ({ id: idx + 1, text: p }));
     const html_content = a.paragraphs.map(p => '<p>' + p + '</p>').join('');
     const payload = { url: a.url, title: a.title, html_content: html_content, paragraphs: paragraphs, language: 'en' };
 
+    // `success` means "done with this article", whether it was scored or given up on.
     let success = false;
     let attempts = 0;
     const maxAttempts = 5;
@@ -1688,6 +2062,7 @@ async function runAllTests() {
 
         const elapsed = ((performance.now() - start) / 1000).toFixed(1);
 
+        // Rate limited (429) or temporarily unavailable (503): back off, then try again.
         if (resp.status === 503 || resp.status === 429) {
           const waitTime = resp.status === 429 ? 120 : 20;
           resEl.innerHTML = `<span class="ta-status color-yellow">Quota hit. Waiting ${waitTime}s...</span>`;
@@ -1699,16 +2074,19 @@ async function runAllTests() {
 
         const data = await resp.json();
         
-        // ПЕРЕВІРКА НА ЗАГЛУШКУ (FALLBACK)
-        // Якщо бекенд не зміг згенерувати результат через ліміти, він повертає 50/50/50
+        // Detect the backend's neutral fallback: when the metrics agent fails (typically on
+        // LLM rate limits) the backend answers 200 with all scores at 50 and an error
+        // explainer. The substring check matches the Ukrainian word for "error" in the
+        // explainer of _fallback_response() in backend/app/services/pipeline.py.
         const isFallback = data.trust_score === 50 && data.criteria.credibility === 50 && (data.explainer || '').includes('Помилка');
-        
+
         if (isFallback) {
           resEl.innerHTML = `<span class="ta-status color-yellow">AI Limit (Fallback). Waiting 90s...</span>`;
-          await new Promise(r => setTimeout(r, 90000)); // Чекаємо 1.5 хвилини
-          continue; 
+          await new Promise(r => setTimeout(r, 90000)); // Wait 90 s before retrying.
+          continue;
         }
 
+        // A pass means the trust score falls inside the inclusive expected range.
         const score = data.trust_score;
         const lo = a.expect[0], hi = a.expect[1];
         const pass = score >= lo && score <= hi;
@@ -1735,6 +2113,7 @@ async function runAllTests() {
         success = true;
 
       } catch(e) {
+        // Give up on the last attempt or after Stop; otherwise wait 30 s and retry.
         if (attempts >= maxAttempts || stopTestingFlag) {
           if (row) row.className = 'test-article failed';
           if (resEl) resEl.innerHTML = '<span class="ta-status color-red">Error</span><div class="ta-time">' + e.message.substring(0,20) + '</div>';
@@ -1749,7 +2128,7 @@ async function runAllTests() {
     
     if (stopTestingFlag) break;
     
-    // ВЕЛИКА ПАУЗА МІЖ СТАТТЯМИ (60 секунд)
+    // Pause 60 s between articles to stay within the LLM API rate limits.
     if (i < currentArticles.length - 1) {
       const wait = 60; 
       resEl.innerHTML += `<div style="font-size:10px; color:var(--text-sec)">Next in ${wait}s...</div>`;
@@ -1760,11 +2139,19 @@ async function runAllTests() {
   document.getElementById('progressFill').style.width = '100%';
   document.getElementById('progressText').textContent = 'Done — ' + currentArticles.length + ' / ' + currentArticles.length;
   btn.disabled = false;
+  // Restore the localized label that the Running/Stop markup replaced.
   btn.textContent = t('run_all_tests');
 
   showSummary();
 }
 
+/**
+ * Fills the expandable detail panel of a benchmark row with the criterion scores, up to three
+ * highlights, up to three extracted claims (truncated to 60 characters) and the AI summary.
+ *
+ * @param {string} id - Benchmark article ID, e.g. `A1`.
+ * @param {AnalysisResponse} data - Backend response for that article.
+ */
 function renderDetailPanel(id, data) {
   const dEl = document.getElementById('detail-' + id);
   if (!dEl) return;
@@ -1794,6 +2181,14 @@ function renderDetailPanel(id, data) {
   dEl.innerHTML = dHtml;
 }
 
+/**
+ * Shows the summary cards of the last run, computed over scored articles only (errors are
+ * excluded):
+ * - accuracy: share of articles inside their expected range (red below 80%);
+ * - A–C gap: mean score of category A minus mean score of category C, i.e. how far apart
+ *   quality journalism and fake news land;
+ * - average request time and the passed/scored count.
+ */
 function showSummary() {
   const ok = testResults.filter(r => r.score !== undefined);
   if (!ok.length) return;
@@ -1817,6 +2212,12 @@ function showSummary() {
   document.getElementById('summarySection').style.display = 'block';
 }
 
+/**
+ * Downloads the scored results of the last run as `veritas_test_<YYYY-MM-DD>.csv`.
+ *
+ * The `Accuracy` and `Authority` columns hold the credibility and transparency scores.
+ * Articles that ended in an error are skipped.
+ */
 function exportCSV() {
   if (!testResults.length) { alert('Run tests first!'); return; }
   let csv = 'ID,Category,Title,Score,Expected,Pass,Elapsed_s,Accuracy,Authority,Objectivity,Highlights\n';
@@ -1831,9 +2232,25 @@ function exportCSV() {
   a.click();
 }
 
+// ---------------------------------------------------------------------------
+// Write & analyze tab
+// ---------------------------------------------------------------------------
 
 document.getElementById('writeAnalyzeBtn').addEventListener('click', analyzeCustomArticle);
 
+/**
+ * Analyzes the article entered in the write tab.
+ *
+ * Splits the text into paragraphs on blank lines (1-based IDs), appends the optional
+ * reference links to `html_content` as anchors, sends the article to `POST /analyze` in the
+ * active UI language and renders the response with {@link renderWriteResults}. The form is
+ * hidden while the request is in flight and restored on error.
+ *
+ * The API requires a URL, so the placeholder `custom://user-article` is sent when the URL
+ * field is empty.
+ *
+ * @returns {Promise<void>}
+ */
 async function analyzeCustomArticle() {
   const titleInput = document.getElementById('writeTitle');
   const urlInput = document.getElementById('writeUrl');
@@ -1872,6 +2289,7 @@ async function analyzeCustomArticle() {
     language: ptCurrentLanguage
   };
 
+  // One reference URL per line.
   if (refs) {
     const refLinks = refs.split('\n').map(r => r.trim()).filter(r => r.length > 0);
     if (refLinks.length > 0) {
@@ -1891,6 +2309,8 @@ async function analyzeCustomArticle() {
       body: JSON.stringify(payload),
     });
 
+    // FastAPI reports errors in `detail`: a string for HTTPException, a list of objects for
+    // request validation errors.
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       let errMsg = err.detail || `HTTP ${resp.status}`;
@@ -1914,6 +2334,16 @@ async function analyzeCustomArticle() {
   }
 }
 
+/**
+ * Renders the write-tab result: a preview of the article with flagged paragraphs and their
+ * tooltips, text statistics, and a sidebar that is built here and filled by
+ * {@link renderAnalysisSidebar} with the `write` ID prefix.
+ *
+ * @param {AnalysisResponse} analysisResult - Backend response.
+ * @param {Paragraph[]} paragraphs - Paragraphs that were sent for analysis.
+ * @param {string} title - Article title shown above the preview.
+ * @param {string} url - Article URL (currently unused).
+ */
 function renderWriteResults(analysisResult, paragraphs, title, url) {
   const resultsEl = document.getElementById('writeResults');
   const previewEl = document.getElementById('writePreviewContent');
@@ -1922,6 +2352,7 @@ function renderWriteResults(analysisResult, paragraphs, title, url) {
   const formEl = document.querySelector('.write-form');
   const btn = document.getElementById('writeAnalyzeBtn');
 
+  // Same highlight indexing and paragraph markup as the reader tab.
   const highlightMap = {};
   const actualHighlights = [];
   if (analysisResult?.highlights?.length) {
@@ -1969,6 +2400,8 @@ function renderWriteResults(analysisResult, paragraphs, title, url) {
   const score = analysisResult.trust_score || 0;
   const scoreClass = score >= 70 ? 'score-high' : score >= 40 ? 'score-mid' : 'score-low';
 
+  // Mirrors the reader sidebar in parsed_text.html with the `write` ID prefix. The scoring
+  // inputs and claims cards stay hidden: renderAnalysisSidebar() does not fill them.
   let sidebarHTML = `
     <div class="sidebar-card">
       <div class="trust-score-hero">
@@ -2006,6 +2439,7 @@ function renderWriteResults(analysisResult, paragraphs, title, url) {
 
   renderAnalysisSidebar(analysisResult, actualHighlights, 'write', previewEl);
 
+  // Badge click toggles its tooltip; at most one tooltip is open at a time.
   previewEl.querySelectorAll('.hl-badge').forEach(badge => {
     badge.addEventListener('click', () => {
       const tooltipId = badge.dataset.tooltip;
@@ -2020,6 +2454,7 @@ function renderWriteResults(analysisResult, paragraphs, title, url) {
 
   resultsEl.classList.add('visible');
 
+  // Keep the form available below the results for the next article.
   formEl.style.display = 'block';
   btn.disabled = false;
 }
