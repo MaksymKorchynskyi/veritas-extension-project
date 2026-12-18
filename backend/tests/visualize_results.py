@@ -173,15 +173,16 @@ def chart_scatter(results: list[Row]) -> None:
     fig.patch.set_facecolor(BG_COLOR)
     ax.set_facecolor(BG_COLOR)
 
-    for r in results:
+    # One x position per article, labeled with its ID (a typed equivalent of plotting the
+    # IDs on a categorical axis).
+    positions = list(range(len(results)))
+    for x, r in zip(positions, results, strict=True):
         color = COLORS.get(r["category"], DEFAULT_COLOR)
         score = float(r["trust_score"])
-        ax.scatter(
-            r["id"], score, color=color, s=120, zorder=3, edgecolors=TEXT_COLOR, linewidths=0.5
-        )
+        ax.scatter(x, score, color=color, s=120, zorder=3, edgecolors=TEXT_COLOR, linewidths=0.5)
         ax.annotate(
             f"{score:.0f}",
-            (r["id"], score),
+            (x, score),
             textcoords="offset points",
             xytext=(0, 10),
             ha="center",
@@ -202,6 +203,7 @@ def chart_scatter(results: list[Row]) -> None:
     ]
     ax.legend(handles=legend_items, loc="upper right", fontsize=10)
 
+    ax.set_xticks(positions, [r["id"] for r in results])
     ax.set_ylabel("Trust Score", fontsize=12, color=TEXT_COLOR)
     ax.set_xlabel("Article ID", fontsize=12, color=TEXT_COLOR)
     ax.set_title(
