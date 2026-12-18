@@ -1,9 +1,14 @@
+/**
+ * "Engineering highlights" section: a carousel of four slides about how the
+ * backend is built, on top of native horizontal scroll snapping.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { cx } from '../lib/hooks';
 import { Reveal, SectionHead } from './ui';
 import styles from './Highlights.module.css';
 
+/** Slides: `figure` is the large visual, `stat` its caption, `tone` the background class. */
 const SLIDES = [
   {
     figure: 'E(p)',
@@ -35,6 +40,16 @@ const SLIDES = [
   },
 ];
 
+/**
+ * Engineering highlights carousel, following the WAI-ARIA carousel pattern: a
+ * labeled region with `aria-roledescription`, slides as labeled groups and a
+ * polite live counter. Slides other than the current one are `inert` and
+ * `aria-hidden`, so keyboard focus and screen readers stay on the visible slide.
+ *
+ * The scroll position is the single source of truth: the buttons only scroll
+ * the track, and the index is derived from `scrollLeft`, so swipes, trackpads
+ * and buttons all stay in sync.
+ */
 export function Highlights() {
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -46,6 +61,7 @@ export function Highlights() {
     let frame = 0;
     const onScroll = () => {
       cancelAnimationFrame(frame);
+      // Throttle to one state update per frame.
       frame = requestAnimationFrame(() => {
         setIndex(Math.round(track.scrollLeft / track.clientWidth));
       });
@@ -57,6 +73,7 @@ export function Highlights() {
     };
   }, []);
 
+  /** Scrolls to slide `i`; jumps instantly when the user prefers reduced motion. */
   const go = useCallback((i: number) => {
     const track = trackRef.current;
     if (!track) return;

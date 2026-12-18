@@ -24,6 +24,11 @@ import styles from './BrowserMock.module.css';
  * assistive tech; only the Replay button is exposed.
  */
 
+/**
+ * Playback phase, exposed to the CSS as `data-phase` on the window:
+ * `idle` before a run, `scan` while the popup analyzes and the scan line
+ * sweeps the page, `done` once the result and the tooltip are shown.
+ */
 type Phase = 'idle' | 'scan' | 'done';
 
 /** Status messages of the real popup (extension/popup.js, "en"). */
@@ -35,12 +40,19 @@ const STATUS = [
   'Synthesizing Veritas Trust Score...',
 ];
 
-const START_DELAY = 1100; // let the window rise and the popup drop first
+/** Delay in ms before the scan starts, to let the window rise and the popup drop first. */
+const START_DELAY = 1100;
+/** Duration in ms of one top-to-bottom sweep of the scan line. */
 const SCAN_MS = 3600;
 
+/** Scores of the sample article and the tone band of its Trust Score. */
 const s = SAMPLE_SCORES;
 const tone = scoreTone(s.trust);
 
+/**
+ * Score ring as drawn in the popup. Uses a fixed 120-unit viewBox and is sized
+ * by the CSS, so it scales with the scene like everything else.
+ */
 function Ring({ value, active }: { value: number; active: boolean }) {
   const r = 54;
   const c = 2 * Math.PI * r;
@@ -66,6 +78,7 @@ function Ring({ value, active }: { value: number; active: boolean }) {
   );
 }
 
+/** Criterion bar as drawn in the popup; fills when `active` becomes true. */
 function Meter({ label, value, active }: { label: string; value: number; active: boolean }) {
   return (
     <div className={cx(styles.meter, `tone-${scoreTone(value)}`)}>
@@ -78,10 +91,22 @@ function Meter({ label, value, active }: { label: string; value: number; active:
   );
 }
 
+/**
+ * Animated browser demo of one Veritas analysis.
+ *
+ * Playback is a single `requestAnimationFrame` loop that writes the scan line's
+ * position straight to the DOM (no re-render per frame) and updates React state
+ * only when the visible step or the set of highlighted paragraphs changes.
+ *
+ * @param start - Starts playback once true; the hero sets it after hydration.
+ */
 export function BrowserMock({ start }: { start: boolean }) {
+  // Bumped by the Replay button; as an effect dependency it restarts playback.
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<Phase>('idle');
+  // Index of the status message shown in the analyzing popup.
   const [step, setStep] = useState(0);
+  // `data-flag` keys of the highlighted spans the scan line has already passed.
   const [lit, setLit] = useState<ReadonlySet<string>>(new Set());
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -93,6 +118,7 @@ export function BrowserMock({ start }: { start: boolean }) {
     const beam = beamRef.current;
     if (!viewport || !beam) return;
 
+    // Spans that get highlighted; they carry `data-flag` in the markup below.
     const flagged = () => Array.from(viewport.querySelectorAll<HTMLElement>('[data-flag]'));
     let raf = 0;
     let t0 = 0;
@@ -139,6 +165,8 @@ export function BrowserMock({ start }: { start: boolean }) {
           return r.top + r.height / 2 - vp.top < y;
         })
         .map((el) => el.dataset.flag!);
+      // Spans are only ever added, so an equal size means nothing changed:
+      // keep the old Set to skip a re-render.
       setLit((prev) => (prev.size === passed.length ? prev : new Set(passed)));
       setStep(Math.min(STATUS.length - 1, Math.floor(v * STATUS.length)));
 
@@ -154,10 +182,12 @@ export function BrowserMock({ start }: { start: boolean }) {
   }, [start, run]);
 
   const done = phase === 'done';
+  // Map the status steps onto the popup's three progress dots (index of the last lit dot).
   const dots = Math.min(2, Math.floor((step / (STATUS.length - 1)) * 3));
 
   return (
     <div className={styles.scene}>
+      {/* The only interactive element; disabled while a run is in progress. */}
       <button type="button" className={styles.replay} onClick={() => setRun((r) => r + 1)} disabled={phase === 'scan'}>
         <RotateCcw aria-hidden="true" />
         Replay demo
@@ -295,6 +325,7 @@ export function BrowserMock({ start }: { start: boolean }) {
               {/* Analyzing state */}
               <div className={styles.analyzing}>
                 <span className={styles.spinner} />
+                {/* Re-keyed per step so the CSS fade-in replays for each message. */}
                 <p className={styles.status} key={step}>
                   {STATUS[step]}
                 </p>

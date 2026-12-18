@@ -1,3 +1,10 @@
+/*
+ * Quick start (Steps.tsx): three numbered steps joined by a connector line,
+ * each with a decorative tile (terminal, chrome://extensions, article), and
+ * the copy-to-clipboard row.
+ */
+
+/* ---- Steps ---- */
 .steps {
   position: relative;
   display: grid;
@@ -5,7 +12,8 @@
   gap: clamp(20px, 3vw, 40px);
 }
 
-/* Connector line through the step numbers */
+/* Connector line through the step numbers: top = half the 60px number
+   circle, left/right = its radius, so the line runs from center to center. */
 .steps::before {
   content: '';
   position: absolute;
@@ -21,6 +29,7 @@
   position: relative;
   text-align: center;
 }
+/* Outer steps align toward the edges, following the connector line. */
 .step:first-child {
   text-align: start;
 }
@@ -41,6 +50,7 @@
   font-size: 2rem;
   line-height: 1;
   color: var(--c-espresso-900);
+  /* Paper-colored halo that cuts a gap in the connector line around the number. */
   box-shadow: 0 0 0 6px var(--c-paper);
 }
 
@@ -224,6 +234,8 @@
   line-height: 1.75;
   color: var(--c-brown);
 }
+/* Highlight colors of the article tile (warning, confirmed, risk); !important
+   beats the neutral `mark` reset just above. */
 .artText mark {
   padding: 1px 2px;
   border-radius: 3px;
@@ -270,6 +282,7 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- Responsive: one column, no connector line ---- */
 @media (max-width: 860px) {
   .steps {
     grid-template-columns: minmax(0, 1fr);

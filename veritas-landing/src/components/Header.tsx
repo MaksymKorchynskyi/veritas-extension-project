@@ -1,3 +1,7 @@
+/**
+ * Fixed site header: logo, primary navigation, GitHub link and the main call
+ * to action, with a collapsible menu on narrow screens.
+ */
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { LINKS, NAV } from '../lib/links';
@@ -5,13 +9,22 @@ import { cx } from '../lib/hooks';
 import { GithubIcon, Logo } from './ui';
 import styles from './Header.module.css';
 
+/**
+ * Site header.
+ *
+ * The bar is transparent over the hero and gains a translucent surface once the
+ * page scrolls or the menu is open. Below 1024 px the navigation collapses into
+ * a disclosure button (`aria-expanded` / `aria-controls`) that toggles a sheet;
+ * Escape closes it and returns focus to the button.
+ */
 export function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const menuId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
 
-  // A sentinel at the top of the page tells us when to give the bar a surface.
+  // A 24 px sentinel at the top of the page tells us when to give the bar a
+  // surface: an IntersectionObserver is cheaper than a scroll listener.
   const sentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinelRef.current;
@@ -21,7 +34,8 @@ export function Header() {
     return () => io.disconnect();
   }, []);
 
-  // Close the mobile menu on Escape and when the viewport grows past the breakpoint.
+  // Close the mobile menu on Escape and when the viewport grows past the
+  // breakpoint. Keep 1024px in sync with the media queries in Header.module.css.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

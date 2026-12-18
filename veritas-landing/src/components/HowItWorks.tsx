@@ -1,3 +1,7 @@
+/**
+ * "How it works" section: the three stages of the analysis pipeline (extract,
+ * cross-verify, score) presented as WAI-ARIA tabs.
+ */
 import { useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { Search } from 'lucide-react';
@@ -6,14 +10,24 @@ import { cx } from '../lib/hooks';
 import { Reveal, ScoreRing, VerdictBadge } from './ui';
 import styles from './HowItWorks.module.css';
 
+/** One pipeline stage. */
 interface Tab {
+  /** Stable key, also used to build element ids. */
   id: string;
+  /** Tab button text. */
   label: string;
+  /** Panel heading. */
   title: ReactNode;
+  /** Panel description. */
   text: string;
+  /** Two decorative illustrations, shown on an olive and an amber tile. */
   tiles: [ReactNode, ReactNode];
 }
 
+/**
+ * Stage content. The copy describes the backend pipeline (claim extraction,
+ * cross-verification, BRS scoring); keep it accurate when the backend changes.
+ */
 const TABS: Tab[] = [
   {
     id: 'extract',
@@ -97,17 +111,26 @@ const TABS: Tab[] = [
   },
 ];
 
+/**
+ * Pipeline tabs following the WAI-ARIA tabs pattern with automatic activation:
+ * Arrow Left/Right (wrapping), Home and End move focus and select a tab at the
+ * same time, and only the selected tab is in the tab order (roving tabindex).
+ * A single panel is re-keyed per tab so its entrance animation replays.
+ */
 export function HowItWorks() {
   const [active, setActive] = useState(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // useId keeps the tab/panel ids unique and identical on the server and client.
   const uid = useId();
 
+  /** Selects tab `i`, wrapping around at both ends, and moves focus to it. */
   const focusTab = (i: number) => {
     const next = (i + TABS.length) % TABS.length;
     setActive(next);
     tabRefs.current[next]?.focus();
   };
 
+  /** Keyboard interaction of the tabs pattern; other keys keep their default behavior. */
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     const map: Record<string, () => void> = {
       ArrowRight: () => focusTab(active + 1),
@@ -135,6 +158,7 @@ export function HowItWorks() {
         </Reveal>
 
         <Reveal delay={100}>
+          {/* `--active` slides the indicator under the selected tab (see HowItWorks.module.css). */}
           <div role="tablist" aria-label="Analysis stages" className={styles.tablist} style={{ '--active': active } as CSSProperties}>
             {TABS.map((t, i) => (
               <button

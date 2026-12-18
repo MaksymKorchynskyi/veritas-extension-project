@@ -7,6 +7,8 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies and build output (dist-server holds the temporary SSR bundle
+# that scripts/prerender.mjs deletes after use)
 node_modules
 dist
 dist-ssr

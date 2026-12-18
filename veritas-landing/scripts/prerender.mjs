@@ -17,5 +17,6 @@ if (!template.includes(marker)) {
 }
 
 await writeFile(indexPath, template.replace(marker, render()));
+// The SSR bundle is only needed for this step; keep it out of the deployed site.
 await rm(serverDir, { recursive: true, force: true });
 console.log('prerender: dist/index.html written');

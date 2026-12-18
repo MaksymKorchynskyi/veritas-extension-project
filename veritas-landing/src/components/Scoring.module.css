@@ -1,6 +1,13 @@
+/*
+ * Scoring section (Scoring.tsx): three criterion cards with the heaviest one
+ * (Credibility) featured in the middle, the BRS equation and the playground.
+ */
+
 .section {
   background: var(--c-panel);
 }
+
+/* ---- Criterion cards ---- */
 
 .cards {
   display: grid;
@@ -28,6 +35,7 @@
   margin-top: 8px;
   font-size: 0.88rem;
   color: var(--c-umber);
+  /* Two lines tall, so the weights line up across cards with shorter blurbs. */
   min-height: 2.8em;
 }
 .weight {
@@ -90,6 +98,7 @@
     var(--shadow-lg);
   color: rgb(239 233 225 / 0.8);
 }
+/* Side by side, the featured card stands taller than its neighbors. */
 @media (min-width: 900px) {
   .featured {
     margin-block: -14px;
@@ -112,6 +121,7 @@
 .featured .items svg {
   color: var(--c-amber);
 }
+/* "Heaviest weight" label, centered on the card's top border. */
 .flag {
   position: absolute;
   top: 0;
@@ -129,6 +139,7 @@
   white-space: nowrap;
 }
 
+/* ---- BRS equation ---- */
 .equation {
   margin: clamp(36px, 4vw, 52px) auto 0;
   max-width: 62ch;
@@ -204,6 +215,8 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* Custom range track: --fill (set inline from the value) paints the filled part
+   with a hard color stop. The thumb is styled per engine below. */
 .slider input {
   grid-column: 1 / -1;
   appearance: none;
@@ -284,6 +297,7 @@
   font-weight: 600;
 }
 
+/* ---- Responsive ---- */
 @media (max-width: 900px) {
   .cards {
     grid-template-columns: minmax(0, 1fr);

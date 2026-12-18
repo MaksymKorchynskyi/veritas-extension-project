@@ -2,6 +2,12 @@
  * Hand-drawn vector landscape for the hero: soft olive hills under a warm
  * parchment sky, with amber meadows instead of photographic flowers.
  * Pure SVG keeps it sharp at any size and costs only a few kilobytes.
+ *
+ * The viewBox starts at y = 170 to crop the empty sky, and
+ * `preserveAspectRatio="xMidYMax slice"` fills any width while keeping the
+ * hills anchored to the bottom edge. Gradient ids are prefixed with `ls-`
+ * because SVG ids share the document's id namespace. Purely decorative, so it
+ * is hidden from assistive tech.
  */
 export function Landscape({ className }: { className?: string }) {
   return (

@@ -1,3 +1,5 @@
+// ESLint flat config: recommended JavaScript and typescript-eslint rules, the
+// Rules of Hooks, and React Refresh checks that keep Vite's fast refresh working.
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -6,6 +8,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
+  // Build output.
   globalIgnores(['dist']),
   {
     files: ['**/*.{ts,tsx}'],

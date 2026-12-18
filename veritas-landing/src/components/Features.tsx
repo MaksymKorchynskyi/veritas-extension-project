@@ -1,3 +1,8 @@
+/**
+ * "Core features" section: a bento grid of six cards (A–F), each with a small
+ * decorative mock-up. The scores on card A are computed by the real model
+ * (SAMPLE_SCORES), and its evidence rows match SAMPLE_INPUTS.
+ */
 import { CircleX, Sigma, Star, TriangleAlert } from 'lucide-react';
 import { SAMPLE_SCORES, TONE_LABEL, scoreTone } from '../lib/scoring';
 import { useInView } from '../lib/hooks';
@@ -8,6 +13,7 @@ import styles from './Features.module.css';
 const s = SAMPLE_SCORES;
 const trust = Math.round(s.trust);
 
+/** Illustrative claims on the cross-verification card (one of each verdict). */
 const CLAIMS: Array<{ text: string; verdict: Verdict }> = [
   { text: 'Fare rises from $2.75 to $3.50 in January', verdict: 'confirmed' },
   { text: 'Council vote held on March 14', verdict: 'confirmed' },
@@ -15,15 +21,22 @@ const CLAIMS: Array<{ text: string; verdict: Verdict }> = [
   { text: 'Two more routes to close in spring', verdict: 'unverified' },
 ];
 
+/** Initials on the outlet avatars of the domain reputation card (decorative). */
 const OUTLETS = ['S', 'P', 'U', 'L'];
 
+/**
+ * Trust Score weights in percent. Must match `aggregate_trust_score()` in
+ * backend/app/services/scoring.py and `computeScores()` in src/lib/scoring.ts.
+ */
 const WEIGHTS = [
   { label: 'Credibility', weight: 50, color: 'var(--c-olive)' },
   { label: 'Transparency', weight: 30, color: 'var(--c-amber)' },
   { label: 'Objectivity', weight: 20, color: 'var(--c-taupe)' },
 ];
 
+/** Donut geometry in px: outer size, ring thickness and the gap after each segment. */
 const DONUT = { size: 132, stroke: 14, gap: 4 };
+/** Circumference of the donut's center line, the length that dashes are measured against. */
 const DONUT_C = 2 * Math.PI * ((DONUT.size - DONUT.stroke) / 2);
 /** Each weight as a dash on the ring, offset by the weights before it. */
 const SEGMENTS = WEIGHTS.map((w, i) => ({
@@ -32,6 +45,11 @@ const SEGMENTS = WEIGHTS.map((w, i) => ({
   offset: (WEIGHTS.slice(0, i).reduce((sum, p) => sum + p.weight, 0) / 100) * DONUT_C,
 }));
 
+/**
+ * Donut chart of the weights: one dashed circle per segment, rotated by -90°
+ * so the first segment starts at 12 o'clock. Decorative; the legend next to it
+ * carries the same data as text.
+ */
 function WeightsDonut() {
   const { size, stroke } = DONUT;
   const mid = size / 2;
@@ -55,7 +73,9 @@ function WeightsDonut() {
   );
 }
 
+/** Core features section. */
 export function Features() {
+  // One observer for the whole grid, so the meters on card A fill when the grid appears.
   const [gridRef, inView] = useInView<HTMLDivElement>();
   const tone = scoreTone(s.trust);
 

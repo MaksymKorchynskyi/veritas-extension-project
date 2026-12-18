@@ -1,3 +1,7 @@
+/**
+ * Vite configuration, shared by the client build and the SSR build that
+ * `npm run build` runs for prerendering (`vite build --ssr src/entry-server.tsx`).
+ */
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 

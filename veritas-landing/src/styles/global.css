@@ -1,3 +1,12 @@
+/*
+ * Global styles of the landing page: design tokens, a CSS reset, base element
+ * styles and the utility classes shared by components (layout, buttons,
+ * section headings, scroll reveal, score tones). Component-specific styles live
+ * in the CSS Modules next to each component.
+ *
+ * Cascade layers fix the precedence regardless of source order: later layers
+ * win, and the unlayered CSS Modules beat every layer.
+ */
 @layer reset, tokens, base, utilities;
 
 /* ------------------------------------------------------------------ */
@@ -5,6 +14,7 @@
 /* ------------------------------------------------------------------ */
 @layer tokens {
   :root {
+    /* The page has a single light theme; keep native controls light too. */
     color-scheme: light;
 
     /* Brand */
@@ -23,7 +33,7 @@
     --c-line: rgb(62 39 35 / 0.12);
     --c-line-strong: rgb(62 39 35 / 0.22);
 
-    /* Score scale */
+    /* Score scale: colors of the high / mid / low bands, as in the extension popup */
     --c-olive: #33691e;
     --c-olive-700: #2a5418;
     --c-olive-300: #a9c48a;
@@ -40,7 +50,7 @@
     --c-text: var(--c-espresso);
     --c-text-muted: var(--c-umber);
 
-    /* Type */
+    /* Type. Display sizes scale fluidly with the viewport between their clamp() bounds. */
     --f-display: 'Instrument Serif', 'Iowan Old Style', 'Times New Roman', serif;
     --f-body: 'Manrope Variable', 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     --f-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -50,7 +60,7 @@
     --fs-h3: clamp(1.75rem, 1.35rem + 1.4vw, 2.5rem);
     --fs-lead: clamp(1rem, 0.94rem + 0.3vw, 1.15rem);
 
-    /* Layout */
+    /* Layout: content width, side gutters and vertical rhythm of sections */
     --container: 1160px;
     --gutter: clamp(16px, 4vw, 32px);
     --section-y: clamp(80px, 6rem + 4vw, 152px);
@@ -65,7 +75,9 @@
     --shadow-md: 0 1px 2px rgb(62 39 35 / 0.06), 0 18px 40px -18px rgb(62 39 35 / 0.28);
     --shadow-lg: 0 2px 4px rgb(62 39 35 / 0.06), 0 40px 80px -32px rgb(42 26 23 / 0.45);
 
+    /* Strong ease-out ("expo"-like): fast start, long soft landing. */
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    /* Height of the fixed header; also offsets anchor jumps (scroll-padding-top). */
     --header-h: 76px;
   }
 }
@@ -85,6 +97,7 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* Anchor jumps stop below the fixed header instead of under it. */
     scroll-padding-top: calc(var(--header-h) + 16px);
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -153,6 +166,7 @@
     color: var(--c-text);
     font-family: var(--f-body);
     font-size: 1rem;
+    /* Clip decorative overflow without creating a scroll container (unlike hidden). */
     overflow-x: clip;
   }
 
@@ -176,6 +190,7 @@
     color: var(--c-espresso-900);
   }
 
+  /* One consistent, high-contrast focus ring for keyboard users. */
   :focus-visible {
     outline: 2px solid var(--c-amber);
     outline-offset: 3px;
@@ -193,6 +208,7 @@
 /* Utilities shared across components                                  */
 /* ------------------------------------------------------------------ */
 @layer utilities {
+  /* Centered column: full width minus the gutters, capped at --container. */
   .container {
     width: min(100% - 2 * var(--gutter), var(--container));
     margin-inline: auto;
@@ -202,6 +218,7 @@
     padding-block: var(--section-y);
   }
 
+  /* Hidden on screen but still read by assistive tech. */
   .visually-hidden {
     position: absolute !important;
     width: 1px;
@@ -214,6 +231,7 @@
     border: 0;
   }
 
+  /* Parked above the viewport and slid in when it receives keyboard focus. */
   .skip-link {
     position: fixed;
     top: 12px;
@@ -348,7 +366,8 @@
     color: var(--c-amber-ink);
   }
 
-  /* Scroll reveal (see components/Reveal.tsx) */
+  /* Scroll reveal: toggled by `Reveal` (components/ui.tsx) through data-inview.
+     index.html shows everything in a <noscript> rule when JavaScript is off. */
   .reveal {
     opacity: 0;
     translate: 0 28px;
@@ -369,7 +388,7 @@
     }
   }
 
-  /* Score tone helpers */
+  /* Score tone helpers: set --tone for the score band (see scoreTone() in lib/scoring.ts) */
   .tone-high {
     --tone: var(--score-high);
   }
@@ -381,6 +400,8 @@
   }
 }
 
+/* Reduced motion: near-zero durations instead of `none`, so animations still
+   reach their end state and animationend/transitionend events still fire. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
