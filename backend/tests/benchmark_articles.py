@@ -53,10 +53,9 @@ async def run_stability_test(
 ) -> dict[str, Any]:
     """Analyze one article several times and report the spread of its Trust Score.
 
-    Note:
-        The API caches successful responses for identical requests (`AnalysisCache`), so
-        when the article was already analyzed in the same server session the repeats are
-        served from the cache and the deviation is 0.
+    Every request bypasses the server's analysis cache (`Cache-Control: no-cache`);
+    otherwise the repeats of an article analyzed earlier in the run would be served from
+    the cache and the deviation would always be 0.
 
     Args:
         client: Shared HTTP client.
@@ -69,7 +68,7 @@ async def run_stability_test(
     """
     scores: list[float] = []
     for _ in range(runs):
-        result = await analyze_one(client, article)
+        result = await analyze_one(client, article, bypass_cache=True)
         if result.get("status") == "OK":
             scores.append(result["trust_score"])
         await asyncio.sleep(STABILITY_DELAY_S)

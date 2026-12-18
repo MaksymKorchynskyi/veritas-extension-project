@@ -68,7 +68,9 @@ def configure_logging() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
+async def analyze_one(
+    client: httpx.AsyncClient, article: Article, *, bypass_cache: bool = False
+) -> Result:
     """Send one article to the API and return a structured result row.
 
     Paragraph IDs are numbered from 1 and the response language is always English.
@@ -76,6 +78,8 @@ async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
     Args:
         client: Shared HTTP client.
         article: Benchmark article to analyze.
+        bypass_cache: Send `Cache-Control: no-cache`, so the server analyzes the article
+            again instead of returning a cached result.
 
     Returns:
         A result dict whose `status` is `OK` (scores, range check and the full API
@@ -93,7 +97,8 @@ async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
 
     start = time.time()
     try:
-        resp = await client.post(API_URL, json=payload, timeout=REQUEST_TIMEOUT_S)
+        headers = {"Cache-Control": "no-cache"} if bypass_cache else None
+        resp = await client.post(API_URL, json=payload, headers=headers, timeout=REQUEST_TIMEOUT_S)
         elapsed = round(time.time() - start, 2)
 
         if resp.status_code != 200:
