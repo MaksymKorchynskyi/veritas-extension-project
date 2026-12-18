@@ -790,77 +790,6 @@
     }
     .formula-result .result-val { font-weight: 800; color: var(--text); }
 
-    /*
-     * Claims list and scoring-input chips. The matching write-sidebar cards stay hidden and
-     * parsed_text.js renders no .claim-* or .input-chip items, so these rules are unused.
-     */
-    .claims-list { list-style: none; }
-    .claim-item {
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border-light);
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-    }
-    .claim-item:last-child { border-bottom: none; }
-    .claim-status {
-      flex-shrink: 0;
-      font-family: var(--font-ui);
-      font-size: 0.6rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      padding: 3px 8px;
-      border-radius: 6px;
-      margin-top: 2px;
-    }
-    .claim-status.confirmed { background: var(--green-bg); color: var(--green); border: 1px solid rgba(46,125,50,0.2); }
-    .claim-status.contradicted { background: var(--red-bg); color: var(--red); border: 1px solid rgba(141,45,36,0.2); }
-    .claim-status.unverified { background: rgba(184,134,11,0.08); color: var(--yellow); border: 1px solid rgba(184,134,11,0.2); }
-    .claim-text {
-      font-family: var(--font-ui);
-      font-size: 0.75rem;
-      line-height: 1.5;
-      color: var(--text-sec);
-    }
-    .claim-para-id {
-      font-weight: 700;
-      color: var(--text-body);
-      display: block;
-      font-size: 0.65rem;
-      margin-bottom: 2px;
-    }
-
-    .inputs-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .input-chip {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 10px 8px;
-      background: var(--bg-deep);
-      border: 1px solid var(--border-light);
-      border-radius: 8px;
-    }
-    .input-chip-val {
-      font-family: var(--font-ui);
-      font-weight: 800;
-      font-size: 1.1rem;
-      color: var(--text);
-    }
-    .input-chip-lbl {
-      font-family: var(--font-ui);
-      font-size: 0.55rem;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: var(--text-muted);
-      margin-top: 2px;
-      text-align: center;
-    }
-
     /* Analytics dashboard (below the reader) */
     .analytics-dashboard {
       display: none;
@@ -1014,7 +943,6 @@
       margin-top: 1px;
     }
     .evidence-icon.citation { background: var(--green-bg); color: var(--green); border: 1px solid rgba(46,125,50,0.2); }
-    .evidence-icon.emotional { background: var(--red-bg); color: var(--red); border: 1px solid rgba(141,45,36,0.2); }
     .evidence-text {
       font-family: var(--font-ui);
       font-size: 0.78rem;

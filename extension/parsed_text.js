@@ -204,8 +204,6 @@ const ptTranslations = {
     "ml_fake_news": "Ймовірність Фейку (RoBERTa)",
     "ml_sentiment": "Тональність (DistilBERT)",
     "ml_clickbait": "Клікбейт (BERT)",
-    "scoring_inputs": "Вхідні Дані Скорингу",
-    "extracted_claims": "Витягнуті Тези",
     "formula_title": "Формула BRS",
     "input_confirmed": "Підтв.",
     "input_contradicted": "Спрост.",
@@ -286,8 +284,6 @@ const ptTranslations = {
     "ml_fake_news": "Fake News Prob (RoBERTa)",
     "ml_sentiment": "Sentiment (DistilBERT)",
     "ml_clickbait": "Clickbait Prob (BERT)",
-    "scoring_inputs": "Scoring Inputs",
-    "extracted_claims": "Extracted Claims",
     "formula_title": "BRS Formula",
     "input_confirmed": "Confirmed",
     "input_contradicted": "Contradicted",
@@ -835,7 +831,7 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
     const ml = analysisResult.ml_metrics;
 
     let sentimentColor = 'var(--text-sec)';
-    let sentimentLabel = ml.sentiment;
+    let sentimentLabel;
     if (ml.sentiment === 'NEGATIVE') { sentimentColor = 'var(--red)'; sentimentLabel = 'Negative'; }
     else if (ml.sentiment === 'POSITIVE') { sentimentColor = 'var(--green)'; sentimentLabel = 'Positive'; }
     else { sentimentLabel = 'Neutral'; }
@@ -1882,9 +1878,6 @@ const ARTICLES = [
  */
 let currentArticles = ARTICLES;
 
-/** Selected dataset: 1 = ISOT ({@link ARTICLES}), 2 = coursework (`COURSEWORK_ARTICLES`). */
-let currentDataset = 1;
-
 /**
  * Switches the dashboard to another dataset and clears the results of the previous run.
  * Falls back to the ISOT set if coursework_articles.js is not loaded.
@@ -1892,7 +1885,6 @@ let currentDataset = 1;
  * @param {number} num - 1 for ISOT, 2 for the coursework dataset.
  */
 function switchDataset(num) {
-  currentDataset = num;
   currentArticles = (num === 2 && typeof COURSEWORK_ARTICLES !== 'undefined') ? COURSEWORK_ARTICLES : ARTICLES;
   document.getElementById('dsBtn1').classList.toggle('active', num === 1);
   document.getElementById('dsBtn2').classList.toggle('active', num === 2);
@@ -2423,8 +2415,7 @@ function renderWriteResults(analysisResult, paragraphs, title, url) {
   const score = analysisResult.trust_score || 0;
   const scoreClass = score >= 70 ? 'score-high' : score >= 40 ? 'score-mid' : 'score-low';
 
-  // Mirrors the reader sidebar in parsed_text.html with the `write` ID prefix. The scoring
-  // inputs and claims cards stay hidden: renderAnalysisSidebar() does not fill them.
+  // Mirrors the reader sidebar in parsed_text.html with the `write` ID prefix.
   let sidebarHTML = `
     <div class="sidebar-card">
       <div class="trust-score-hero">
@@ -2448,14 +2439,6 @@ function renderWriteResults(analysisResult, paragraphs, title, url) {
     <div class="sidebar-card" id="write-explainer-card">
       <p class="sidebar-title">${t('ai_summary')}</p>
       <p class="explainer-text" id="write-explainer"></p>
-    </div>
-    <div class="sidebar-card" id="write-inputs-card" style="display:none;">
-      <p class="sidebar-title">${t('scoring_inputs')}</p>
-      <div class="inputs-grid" id="write-inputs"></div>
-    </div>
-    <div class="sidebar-card" id="write-claims-card" style="display:none;">
-      <p class="sidebar-title">${t('extracted_claims')}</p>
-      <ul class="claims-list" id="write-claims"></ul>
     </div>
   `;
   sidebarEl.innerHTML = sidebarHTML;

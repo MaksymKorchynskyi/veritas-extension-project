@@ -362,12 +362,6 @@ body {
   transform: scale(1.05);
 }
 
-.header-action-btn {
-  position: absolute;
-  top: 0;
-  right: 0;
-}
-
 .btn-link:hover {
   color: var(--text-primary);
 }

@@ -5,12 +5,6 @@
  * default branch, whatever it is called.
  */
 
-/**
- * Canonical URL of the deployed site (GitHub Pages). Keep in sync with the
- * `canonical` and `og:*` URLs in index.html.
- */
-export const SITE_URL = 'https://maksymkorchynskyi.github.io/veritas-extension-project/';
-
 /** GitHub repository; the base of every link below. */
 const REPO = 'https://github.com/MaksymKorchynskyi/veritas-extension-project';
 

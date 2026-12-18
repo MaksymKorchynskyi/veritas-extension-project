@@ -324,7 +324,6 @@ function drawRadarChart(scores) {
     const style = getComputedStyle(document.documentElement);
     const borderAccent = style.getPropertyValue('--border-accent').trim() || '#8D6E63';
     const textSecondary = style.getPropertyValue('--text-secondary').trim() || '#795548';
-    const textPrimary = style.getPropertyValue('--text-primary').trim() || '#3E2723';
 
     const avgScore = values.reduce((a, b) => a + b, 0) / values.length;
     let fillColor, strokeColor;
@@ -565,7 +564,7 @@ async function init() {
     if (state?.status === 'analyzing') {
         console.log('[VERITAS Popup] Analysis in progress, showing loading');
         showState('analyzing');
-        updateProgress(state.step, state.message);
+        updateProgress(state.step);
         startPolling();
         return;
     }
@@ -661,12 +660,13 @@ function showState(stateName) {
 /**
  * Updates the three progress dots: dots up to `step` are active, earlier ones done.
  *
+ * The progress text of the state is not shown: the status line cycles through its own
+ * loading messages instead (see startLoadingStatusCycle()).
+ *
  * @param {number} step - Current step: 1 = extracting, 2 = waiting for the backend,
  *     3 = done.
- * @param {string} [message] - Progress text from the state. Currently unused: the status
- *     line shows the rotating loading messages instead.
  */
-function updateProgress(step, message) {
+function updateProgress(step) {
     el.dot1?.classList.toggle('active', step >= 1);
     el.dot1?.classList.toggle('done', step > 1);
     el.dot2?.classList.toggle('active', step >= 2);
@@ -720,7 +720,7 @@ async function startAnalysis() {
 
     console.log('[VERITAS Popup] Starting analysis...');
     showState('analyzing');
-    updateProgress(1, 'Extracting content...');
+    updateProgress(1);
 
     // Clear the previous run first so that polling cannot pick up its stale result.
     await chrome.runtime.sendMessage({ action: 'CLEAR_STATE', tabId: currentTabId });
@@ -749,7 +749,7 @@ function startPolling() {
         if (!state) return;
 
         if (state.status === 'analyzing') {
-            updateProgress(state.step, state.message);
+            updateProgress(state.step);
         } else if (state.status === 'complete') {
             stopPolling();
             showResults(state.result);
