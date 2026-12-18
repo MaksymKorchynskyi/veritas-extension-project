@@ -1,13 +1,85 @@
+/**
+ * @file Content script: extracts the article from the page and renders highlights on it.
+ *
+ * The manifest injects it, after Readability.js, into every page. background.js also
+ * injects it on demand into tabs that were open before the extension was loaded, so it
+ * may run twice in the same page; the load guard below makes the second run a no-op.
+ *
+ * Paragraph IDs are the contract with the backend. Before extraction every text block of
+ * the live page gets a `data-veritas-id` attribute. The attribute is copied by the DOM
+ * clone that Readability works on, sent to the backend with each paragraph, and returned
+ * as `paragraph_id` on every highlight, so a highlight maps to the exact element on the
+ * page without any fuzzy text matching.
+ *
+ * Messages handled (`chrome.runtime.onMessage`, by `request.action`):
+ *   - `ping`               -> `{pong: true}`; liveness check before injection;
+ *   - `extractContent`     -> {@link ExtractionResult};
+ *   - `applyHighlights`    `{highlights}` -> `{applied}`;
+ *   - `removeHighlights`   -> `{removed}` (number of spans removed);
+ *   - `scrollToHighlight`  `{index}` -> `{success}`;
+ *   - `getHighlightCounts` -> `{warnings, risks, total}`;
+ *   - `toggleHighlights`   `{enabled}` -> `{applied}` or `{removed: true}`.
+ * Unknown actions and handler exceptions are answered with `{error}`.
+ *
+ * The `Highlight` type is documented in background.js.
+ */
 
+/**
+ * One article paragraph, as sent to the backend (`ParagraphModel` in
+ * backend/app/models/schemas.py).
+ *
+ * @typedef {Object} Paragraph
+ * @property {number} id - Value of the element's `data-veritas-id` attribute.
+ * @property {string} text - Plain text of the paragraph.
+ */
 
+/**
+ * Article data sent to `POST /analyze`; background.js adds the `language` field.
+ *
+ * @typedef {Object} ExtractedArticle
+ * @property {string} url - URL of the page.
+ * @property {string} title - Article title found by Readability, or the document title.
+ * @property {string} html_content - Cleaned article HTML (the whole body in fallback mode).
+ * @property {Paragraph[]} paragraphs - Tagged paragraphs in document order.
+ */
+
+/**
+ * Answer to the `extractContent` message.
+ *
+ * @typedef {{success: true, data: ExtractedArticle} | {success: false, error: string}}
+ *     ExtractionResult
+ */
+
+// Both injection paths share the extension's isolated world, so a second copy of this
+// script sees the flag set by the first one.
 if (window.__VERITAS_LOADED__) {
     console.log('[VERITAS] Script already loaded, skipping.');
 } else {
     window.__VERITAS_LOADED__ = true;
 
 
+    /* ---------------------------------------------------------------------- */
+    /* Article extraction                                                     */
+    /* ---------------------------------------------------------------------- */
+
+    /**
+     * Last `data-veritas-id` handed out. Never reset, so every extraction tags the page
+     * with fresh, increasing IDs.
+     * @type {number}
+     */
     let veritasParagraphCounter = 0;
 
+    /**
+     * Tags the text blocks of the live page with a `data-veritas-id` attribute.
+     *
+     * Every `<p>` is a candidate, other block elements only when they have no child
+     * elements. Restricting the rest to leaf blocks keeps tagged elements from nesting in
+     * typical markup. Blocks with 30 characters of visible text or fewer (bylines,
+     * captions, buttons) are skipped.
+     *
+     * Runs on the live document, not on a clone, so that highlights can later find the
+     * same elements on the page.
+     */
     function assignObjectIdsToOriginalDOM() {
         const blocks = document.body.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, blockquote, div');
         blocks.forEach(block => {
@@ -22,13 +94,25 @@ if (window.__VERITAS_LOADED__) {
         console.log(`[VERITAS] Assigned IDs to ${veritasParagraphCounter} DOM elements.`);
     }
 
+    /**
+     * Removes page furniture that Readability tends to keep: navigation, sidebars,
+     * related-article lists, widgets, comments, ads, social and subscription blocks, and
+     * iframes. Without this step their text leaks into the extracted paragraphs.
+     *
+     * Must only be called on a clone: it deletes elements from the document it receives.
+     *
+     * @param {Document} doc - Cloned document to clean in place.
+     * @returns {Document} The same document, for chaining.
+     */
     function preCleanDOM(doc) {
+        // Substring selectors (`[class*="..."]`) catch the many class-name variants
+        // used by news sites at the cost of an occasional false positive.
         const noiseSelectors = [
             'aside', 'footer', 'nav', '.sidebar', '#sidebar',
             '.read-more', '.related-news', '.similar-articles', '.see-also',
             '.recommended', '.widget', '[class*="widget"]', '[id*="widget"]',
             '.comments', '#comments', '.advertisement', '.banner',
-            '[class*="lun"]', '[id*="lun"]', // Anti-LUN widgets
+            '[class*="lun"]', '[id*="lun"]', // LUN news-aggregator widgets (lun.ua)
             '[class*="telegram"]', '.social-share', '.subscribe',
             '.read-also', '[class*="read-also"]', '[class*="recommended"]', '[id*="recommended"]', 
             '.news-read', '.news-read-more', '.news-video', 'iframe', '[class*="banner"]', '[class*="teaser"]'
@@ -38,13 +122,27 @@ if (window.__VERITAS_LOADED__) {
             try {
                 const elements = doc.querySelectorAll(selector);
                 elements.forEach(el => el.remove());
-            } catch (e) { }
+            } catch (e) {
+                // A selector the engine rejects must not abort the rest of the cleanup.
+            }
         });
         
         return doc;
     }
 
 
+    /**
+     * Extracts the article of the current page as indexed paragraphs.
+     *
+     * Primary path: tag the live page, run Readability on a cleaned clone and keep the
+     * tagged blocks that survive in its output (more than 20 characters each).
+     * Fallback, when Readability is missing, fails or keeps no tagged block: send every
+     * tagged block of the live page (more than 30 characters, whitespace collapsed),
+     * which is noisier but still lets the analysis run.
+     *
+     * @returns {ExtractionResult} The article, or the error of the primary path when
+     *     the fallback finds nothing either.
+     */
     function extractArticleData() {
         console.log('[VERITAS] Extracting from', window.location.hostname);
 
@@ -55,8 +153,10 @@ if (window.__VERITAS_LOADED__) {
 
             assignObjectIdsToOriginalDOM();
 
+            // Readability mutates the document it parses, so it works on a deep clone and
+            // the page the user sees stays untouched. The clone keeps the ID attributes.
             let clonedDoc = document.cloneNode(true);
-            
+
             clonedDoc = preCleanDOM(clonedDoc);
 
             const reader = new Readability(clonedDoc);
@@ -66,6 +166,8 @@ if (window.__VERITAS_LOADED__) {
                 throw new Error('Readability returned null or empty content');
             }
 
+            // Parse Readability's HTML in a detached element to collect the tagged blocks
+            // that made it into the article.
             const tempDiv = document.createElement('div');
             tempDiv.innerHTML = article.content;
             
@@ -93,12 +195,13 @@ if (window.__VERITAS_LOADED__) {
                 data: {
                     url: window.location.href,
                     title: article.title || document.title,
-                    html_content: article.content, // HTML includes tags, useful for internal links
-                    paragraphs: paragraphs        // Replaces text_content
+                    html_content: article.content, // Cleaned article HTML, links included
+                    paragraphs: paragraphs        // IDs come back as highlight.paragraph_id
                 }
             };
         } catch (e) {
             console.error('[VERITAS] Extraction error:', e.message);
+            // Fallback: use the tagged blocks of the live page directly.
             const fallbackParagraphs = [];
             document.body.querySelectorAll('[data-veritas-id]').forEach(node => {
                 const text = node.innerText || node.textContent;
@@ -128,7 +231,24 @@ if (window.__VERITAS_LOADED__) {
     }
 
 
+    /* ---------------------------------------------------------------------- */
+    /* Highlights                                                             */
+    /* ---------------------------------------------------------------------- */
 
+    /**
+     * Highlights the paragraphs flagged by the backend.
+     *
+     * Each target element (found by its `data-veritas-id`) gets its content wrapped in a
+     * `<span class="veritas-highlight">`. The children are moved, not copied, so the
+     * page's own references and event listeners keep working. The span stores the
+     * highlight in `data-*` attributes for the tooltip. Its colors are inline
+     * `!important` declarations so that the page's CSS cannot override them.
+     *
+     * Not idempotent: applying the same highlights twice nests the spans.
+     *
+     * @param {Highlight[]} highlights - Highlights from the backend response.
+     * @returns {{applied: number}} Number of highlights whose paragraph was found.
+     */
     function applyHighlights(highlights) {
         if (!highlights || highlights.length === 0) {
             console.log('[VERITAS] No highlights');
@@ -156,7 +276,9 @@ if (window.__VERITAS_LOADED__) {
                     span.dataset.category = h.category || '';
                     span.dataset.severity = h.severity || 'warning';
                     span.title = `VERITAS: ${h.category || h.reason || h.severity || 'Issue'}`;
-                    
+
+                    // Red for `risk`, yellow for `warning`; black text stays readable on
+                    // both, whatever the page's own text color is.
                     if (h.severity === 'risk') {
                         span.style.cssText = 'background-color: #ff8a80 !important; color: black !important; padding: 2px 4px !important; border-radius: 3px !important; display: inline-block;';
                     } else {
@@ -180,6 +302,12 @@ if (window.__VERITAS_LOADED__) {
         return { applied };
     }
 
+    /**
+     * Removes all highlights by unwrapping their spans (the original children are moved
+     * back into place) and closes the tooltip.
+     *
+     * @returns {{removed: number}} Number of spans removed.
+     */
     function removeHighlights() {
         const spans = document.querySelectorAll('.veritas-highlight');
         spans.forEach(span => {
@@ -193,7 +321,19 @@ if (window.__VERITAS_LOADED__) {
     }
 
 
+    /* ---------------------------------------------------------------------- */
+    /* Tooltip                                                                */
+    /* ---------------------------------------------------------------------- */
 
+    /**
+     * Adds the tooltip stylesheet to the page, once.
+     *
+     * The rules live in the host page, so every declaration is `!important` and the
+     * tooltip uses the maximum z-index (2147483647, the largest 32-bit signed integer)
+     * to stay above the page's own layers. Colors follow the popup palette (see
+     * styles.css). The web fonts are optional: a page whose Content Security Policy
+     * blocks Google Fonts falls back to the generic families.
+     */
     function injectTooltipStyles() {
         if (document.getElementById('veritas-tooltip-styles')) return;
 
@@ -319,12 +459,32 @@ if (window.__VERITAS_LOADED__) {
         document.head.appendChild(style);
     }
 
+    /**
+     * Escapes text for safe insertion as HTML element content by letting the browser
+     * serialize a text node.
+     *
+     * Escapes `&`, `<` and `>` but not quotes, so the result must not be placed inside
+     * an attribute value.
+     *
+     * @param {string} str - Untrusted text, e.g. a reason generated by the backend.
+     * @returns {string} HTML-escaped text.
+     */
     function escapeHTML(str) {
         const div = document.createElement('div');
         div.appendChild(document.createTextNode(str));
         return div.innerHTML;
     }
 
+    /**
+     * Opens the explanation tooltip for a highlight next to its span, replacing any
+     * tooltip that is already open.
+     *
+     * The text comes from the span's `data-*` attributes first, then from the highlight
+     * object, then from generic English defaults.
+     *
+     * @param {Highlight} highlight - The highlight the span belongs to.
+     * @param {HTMLElement} targetElement - The clicked `.veritas-highlight` span.
+     */
     function createTooltip(highlight, targetElement) {
         removeTooltip();
         injectTooltipStyles();
@@ -338,6 +498,8 @@ if (window.__VERITAS_LOADED__) {
         tooltip.className = 'veritas-tooltip';
         tooltip.id = 'veritas-active-tooltip';
 
+        // Title and reason are escaped. `severity` goes into a class name unescaped; that
+        // is safe only because the backend restricts it to 'warning' | 'risk'.
         tooltip.innerHTML = `
             <div class="veritas-tooltip__header">
                 <span class="veritas-tooltip__title veritas-tooltip__title--${severity}">${escapeHTML(title)}</span>
@@ -359,11 +521,23 @@ if (window.__VERITAS_LOADED__) {
             removeTooltip();
         });
 
+        // Register the outside-click handler after a short delay (100 ms) so the click
+        // that opened the tooltip cannot close it straight away.
         setTimeout(() => {
             document.addEventListener('click', handleOutsideClick);
         }, 100);
     }
 
+    /**
+     * Positions the tooltip in page coordinates, centered on the target.
+     *
+     * The tooltip is kept 10 px inside the viewport horizontally. It goes above the
+     * target when there is room for it (plus 20 px) or more room above than below, and
+     * below otherwise; the arrow is flipped and moved to point at the target's center.
+     *
+     * @param {HTMLElement} tooltip - The tooltip, already attached so it can be measured.
+     * @param {HTMLElement} target - The highlight span to point at.
+     */
     function positionTooltip(tooltip, target) {
         const targetRect = target.getBoundingClientRect();
         const tooltipRect = tooltip.getBoundingClientRect();
@@ -395,16 +569,24 @@ if (window.__VERITAS_LOADED__) {
         tooltip.style.left = `${left}px`;
         tooltip.style.top = `${top}px`;
 
+        // 6 px is half the arrow's width; the clamp keeps the arrow off the rounded corners.
         const arrowLeft = targetRect.left + scrollX + (targetRect.width / 2) - left - 6;
         arrow.style.left = `${Math.max(10, Math.min(arrowLeft, tooltipRect.width - 22))}px`;
     }
 
+    /** Closes the open tooltip, if any, and stops listening for outside clicks. */
     function removeTooltip() {
         const existing = document.getElementById('veritas-active-tooltip');
         if (existing) existing.remove();
         document.removeEventListener('click', handleOutsideClick);
     }
 
+    /**
+     * Closes the tooltip on a click outside it. Clicks on another highlight are ignored
+     * here because that highlight opens its own tooltip.
+     *
+     * @param {MouseEvent} e - Click event captured on the document.
+     */
     function handleOutsideClick(e) {
         const tooltip = document.getElementById('veritas-active-tooltip');
         if (tooltip && !tooltip.contains(e.target) && !e.target.classList.contains('veritas-highlight')) {
@@ -412,6 +594,14 @@ if (window.__VERITAS_LOADED__) {
         }
     }
 
+    /**
+     * Makes every highlight span open its tooltip on click.
+     *
+     * Spans are matched to `window.__VERITAS_HIGHLIGHTS__` by their position in the
+     * document. The tooltip prefers the span's own `data-*` attributes, so the array
+     * entry mainly decides whether a tooltip opens at all. Calling this again adds
+     * another listener to spans that already have one.
+     */
     function setupHighlightClicks() {
         document.querySelectorAll('.veritas-highlight').forEach((el, index) => {
             el.style.cursor = 'pointer';
@@ -431,6 +621,13 @@ if (window.__VERITAS_LOADED__) {
         });
     }
 
+    /**
+     * Scrolls a highlight into the middle of the viewport and pulses it briefly.
+     *
+     * @param {number} index - Position of the span among all `.veritas-highlight` spans,
+     *     in document order.
+     * @returns {boolean} `false` when there is no span at that position.
+     */
     function scrollToHighlight(index) {
         const highlights = document.querySelectorAll('.veritas-highlight');
         if (index < 0 || index >= highlights.length) return false;
@@ -440,6 +637,8 @@ if (window.__VERITAS_LOADED__) {
 
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
+        // The pulse animation runs twice for 0.6 s; remove the class after it ends so the
+        // next jump to the same span can play it again.
         target.classList.add('veritas-highlight--pulse');
         setTimeout(() => {
             target.classList.remove('veritas-highlight--pulse');
@@ -448,6 +647,12 @@ if (window.__VERITAS_LOADED__) {
         return true;
     }
 
+    /**
+     * Counts the most recently received highlights by severity.
+     *
+     * @returns {{warnings: number, risks: number, total: number}} Counts based on the
+     *     stored list, including highlights whose paragraph was not found on the page.
+     */
     function getHighlightCounts() {
         const highlights = window.__VERITAS_HIGHLIGHTS__ || [];
         return {
@@ -458,7 +663,15 @@ if (window.__VERITAS_LOADED__) {
     }
 
 
+    /* ---------------------------------------------------------------------- */
+    /* Message handling                                                       */
+    /* ---------------------------------------------------------------------- */
 
+    /*
+     * Dispatches the messages listed in the file header. `window.__VERITAS_HIGHLIGHTS__`
+     * keeps the last list received through `applyHighlights` so the highlights can be
+     * re-applied when the user switches them back on.
+     */
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         console.log('[VERITAS] Message:', request.action);
 
@@ -501,6 +714,8 @@ if (window.__VERITAS_LOADED__) {
                             sendResponse({ applied: 0 });
                         }
                     } else {
+                        // Unlike the `removeHighlights` message, keep the stored list so
+                        // the highlights can be re-applied later.
                         removeHighlights();
                         sendResponse({ removed: true });
                     }
@@ -513,9 +728,11 @@ if (window.__VERITAS_LOADED__) {
             sendResponse({ error: e.message });
         }
 
+        // Every branch has already responded synchronously; returning `true` (keep the
+        // channel open) is harmless here.
         return true;
     });
 
     console.log('[VERITAS] Content script ready on', window.location.hostname);
 
-} // End of duplicate guard else block
+} // End of the load guard (`window.__VERITAS_LOADED__`).

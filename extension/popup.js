@@ -1,12 +1,38 @@
+/**
+ * @file Controller of the toolbar popup (popup.html): starts analyses and shows results.
+ *
+ * The popup is destroyed every time it closes, so it holds no analysis logic and no
+ * long-lived state. It:
+ *   - asks background.js to start an analysis (`START_ANALYSIS`) and polls the tab's
+ *     state (`GET_STATE`) every 500 ms until it is `complete` or `error`;
+ *   - shows a cached result for the current URL immediately (`GET_CACHED`);
+ *   - talks to the content script of the active tab directly for highlight navigation
+ *     and toggling (`scrollToHighlight`, `toggleHighlights`);
+ *   - stores the user settings (`appLanguage`, `highlightsEnabled`) in
+ *     `chrome.storage.local`, where background.js reads them;
+ *   - opens parsed_text.html (extracted text, scoring details, benchmarks) in a new tab.
+ *
+ * The screens are mutually exclusive `<section>`s in popup.html, switched by
+ * {@link showState}. VERITAS_API_BASE_URL comes from config.js, which popup.html loads
+ * first. The `AnalysisResponse`, `AnalysisState` and `Highlight` types are documented in
+ * background.js.
+ */
 
 
+/* -------------------------------------------------------------------------- */
+/* DOM references and state                                                   */
+/* -------------------------------------------------------------------------- */
 
+/**
+ * Elements of popup.html, looked up once. The script tag sits at the end of `<body>`,
+ * so all of them exist by the time this runs.
+ */
 const el = {
     analyzeBtn: document.getElementById('analyzeBtn'),
     reanalyzeBtn: document.getElementById('reanalyzeBtn'),
     retryBtn: document.getElementById('retryBtn'),
     toggleDetails: document.getElementById('toggleDetails'),
-    resetBtn: document.getElementById('resetBtn'), // New hard reset button
+    resetBtn: document.getElementById('resetBtn'), // "Cancel" on the analyzing screen
     settingsBtn: document.getElementById('settingsBtn'),
     backToAnalysisBtn: document.getElementById('backToAnalysisBtn'),
     languageSelect: document.getElementById('languageSelect'),
@@ -50,16 +76,32 @@ const el = {
     connectionText: document.getElementById('connectionText')
 };
 
+/** ID of the active tab when the popup opened. @type {?number} */
 let currentTabId = null;
+/** URL of that tab; also the key of its cached result. @type {?string} */
 let currentTabUrl = null;
+/** Timer of the state polling loop (see startPolling()). @type {?number} */
 let pollInterval = null;
+/** Highlights of the result on screen, in the order the API returned them. @type {Highlight[]} */
 let currentHighlights = [];
+/** Index into currentHighlights shown by the highlight navigator. @type {number} */
 let currentHighlightIndex = 0;
 
+/** Timer that rotates the loading messages. @type {?number} */
 let loadingStatusTimer = null;
+/** Index of the loading message on screen. @type {number} */
 let loadingStatusIndex = 0;
 
 
+/* -------------------------------------------------------------------------- */
+/* Localization                                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * UI strings by language code. The keys match the `data-i18n` attributes in popup.html;
+ * see applyTranslations(). Strings set from code (connection status, navigator
+ * position, error messages) are not translated.
+ */
 const translations = {
     "uk": {
         "tagline": "Аналізатор Достовірності Новин",
@@ -109,9 +151,14 @@ const translations = {
     }
 };
 
-let currentLanguage = 'uk'; // Default
+/** Active UI language; Ukrainian unless the user picked another one in the settings. */
+let currentLanguage = 'uk';
 
 
+/**
+ * Messages rotated on the analyzing screen while the backend works. They only keep the
+ * wait engaging: the backend reports no progress, so they do not show the real stage.
+ */
 const loadingMessages = {
     "uk": [
         "Аналіз структури документа...",
@@ -129,6 +176,10 @@ const loadingMessages = {
     ]
 };
 
+/**
+ * Shows the loading messages one after another, changing every 1.8 s and starting over
+ * at the end. Falls back to English for a language without messages.
+ */
 function startLoadingStatusCycle() {
     stopLoadingStatusCycle();
     loadingStatusIndex = 0;
@@ -142,6 +193,7 @@ function startLoadingStatusCycle() {
     }, 1800);
 }
 
+/** Stops rotating the loading messages. Safe to call when it is not running. */
 function stopLoadingStatusCycle() {
     if (loadingStatusTimer) {
         clearInterval(loadingStatusTimer);
@@ -150,6 +202,12 @@ function stopLoadingStatusCycle() {
 }
 
 
+/**
+ * Replaces the status line with a cross-fade: fade out, swap the text, fade back in.
+ * The 300 ms delay matches the opacity transition of `.status-text` in styles.css.
+ *
+ * @param {string} text - New status text.
+ */
 function setStatusTextAnimated(text) {
     if (!el.statusText) return;
     el.statusText.classList.add('fade-out');
@@ -160,10 +218,27 @@ function setStatusTextAnimated(text) {
 }
 
 
+/* -------------------------------------------------------------------------- */
+/* Score visualizations                                                       */
+/* -------------------------------------------------------------------------- */
 
+/**
+ * Circumference of the score ring in SVG units. The radius (62) must match `r` of the
+ * ring circles in popup.html, and the result the `stroke-dasharray` in styles.css.
+ */
 const RING_CIRCUMFERENCE = 2 * Math.PI * 62; // ≈ 389.56
 
 
+/**
+ * Animates the score ring and the number inside it from 0 to the score.
+ *
+ * The ring is drawn by a dashed stroke whose offset shrinks from the full circumference
+ * (empty ring) to `circumference × (1 − score / 100)`. Both the ring and the counter use
+ * an ease-out cubic curve. The color class (high, mid, low) is set right away.
+ *
+ * @param {number} targetScore - Trust score, 0-100.
+ * @param {number} [duration=1500] - Animation length in milliseconds.
+ */
 function animateScoreRing(targetScore, duration = 1500) {
     const ringFill = el.scoreRingFill;
     const scoreDisplay = el.scoreValue;
@@ -180,10 +255,16 @@ function animateScoreRing(targetScore, duration = 1500) {
     const fraction = Math.max(0, Math.min(targetScore, 100)) / 100;
     const targetOffset = RING_CIRCUMFERENCE * (1 - fraction);
 
+    /**
+     * Renders one animation frame.
+     *
+     * @param {DOMHighResTimeStamp} now - Frame time from requestAnimationFrame().
+     */
     function tick(now) {
         const elapsed = now - startTime;
         const progress = Math.min(elapsed / duration, 1);
 
+        // Ease-out cubic: fast at first, settling gently on the final value.
         const ease = 1 - Math.pow(1 - progress, 3);
 
         const currentOffset = RING_CIRCUMFERENCE - (RING_CIRCUMFERENCE - targetOffset) * ease;
@@ -195,6 +276,7 @@ function animateScoreRing(targetScore, duration = 1500) {
         if (progress < 1) {
             requestAnimationFrame(tick);
         } else {
+            // Snap to the exact final values to avoid rounding leftovers.
             ringFill.setAttribute('stroke-dashoffset', targetOffset.toFixed(2));
             scoreDisplay.textContent = Math.round(targetScore);
         }
@@ -207,18 +289,30 @@ function animateScoreRing(targetScore, duration = 1500) {
 }
 
 
-
-
+/**
+ * Draws a three-axis radar chart of the criterion scores as an inline SVG.
+ *
+ * The chart has reference rings at 25/50/75/100 %, one spoke per criterion, the score
+ * polygon with a dot on each vertex, and a label with the rounded value at the end of
+ * each spoke. Colors come from the CSS custom properties in styles.css (with hard-coded
+ * fallbacks); the polygon takes the high/mid/low color of the average score, using the
+ * same thresholds as getScoreClass(). Any previous chart is replaced.
+ *
+ * @param {{accuracy: number, authority: number, objectivity: number}} scores
+ *     Criterion scores, 0-100: credibility, transparency and objectivity, in that order.
+ */
 function drawRadarChart(scores) {
     const container = el.radarChartContainer;
     if (!container) return;
 
     container.innerHTML = '';
 
+    // Geometry in SVG units. The viewBox is slightly larger than the rendered size
+    // (200 px) to leave room for the labels outside the outermost ring.
     const size = 210;
     const cx = size / 2;
     const cy = size / 2;
-    const maxRadius = 80; // max radius for the outermost ring
+    const maxRadius = 80; // Radius of the outermost (100 %) ring.
     const labels = ['Accuracy', 'Authority', 'Objectivity'];
     const values = [
         Math.max(0, Math.min(scores.accuracy || 0, 100)),
@@ -251,7 +345,14 @@ function drawRadarChart(scores) {
         strokeColor = fillColor;
     }
 
-    
+    /**
+     * Returns the point at `radius` on spoke `index`. Spokes are 120° apart and the
+     * first one points straight up.
+     *
+     * @param {number} index - Spoke index: 0, 1 or 2.
+     * @param {number} radius - Distance from the center in SVG units.
+     * @returns {{x: number, y: number}} SVG coordinates.
+     */
     function getPoint(index, radius) {
         const angle = (2 * Math.PI * index) / 3 - Math.PI / 2;
         return {
@@ -260,7 +361,13 @@ function drawRadarChart(scores) {
         };
     }
 
-    
+    /**
+     * Builds the `points` attribute of a triangle whose vertices lie at `radius` on
+     * every spoke.
+     *
+     * @param {number} radius - Distance of the vertices from the center.
+     * @returns {string} Space-separated `x,y` pairs.
+     */
     function polygonPoints(radius) {
         return Array.from({ length: 3 }, (_, i) => {
             const p = getPoint(i, radius);
@@ -268,6 +375,7 @@ function drawRadarChart(scores) {
         }).join(' ');
     }
 
+    // Reference rings at 25, 50, 75 and 100 %.
     const rings = [0.25, 0.5, 0.75, 1.0];
     rings.forEach(frac => {
         const polygon = document.createElementNS(ns, 'polygon');
@@ -279,6 +387,7 @@ function drawRadarChart(scores) {
         svg.appendChild(polygon);
     });
 
+    // Spokes from the center to the outermost ring.
     for (let i = 0; i < 3; i++) {
         const p = getPoint(i, maxRadius);
         const line = document.createElementNS(ns, 'line');
@@ -292,6 +401,7 @@ function drawRadarChart(scores) {
         svg.appendChild(line);
     }
 
+    // The score polygon: each vertex sits at score% of the way along its spoke.
     const dataPoints = values.map((v, i) => {
         const r = (v / 100) * maxRadius;
         const p = getPoint(i, r);
@@ -307,6 +417,7 @@ function drawRadarChart(scores) {
     dataPolygon.setAttribute('stroke-linejoin', 'round');
     svg.appendChild(dataPolygon);
 
+    // A dot on every vertex of the score polygon.
     values.forEach((v, i) => {
         const r = (v / 100) * maxRadius;
         const p = getPoint(i, r);
@@ -318,6 +429,8 @@ function drawRadarChart(scores) {
         svg.appendChild(circle);
     });
 
+    // Axis labels sit just outside the outermost ring, nudged away from it and anchored
+    // so the text grows away from the chart. Each label has its rounded value below it.
     const labelOffsets = [
         { dx: 0, dy: -12 },    // top
         { dx: 14, dy: 14 },    // bottom-right
@@ -356,7 +469,23 @@ function drawRadarChart(scores) {
 }
 
 
+/* -------------------------------------------------------------------------- */
+/* Initialization                                                             */
+/* -------------------------------------------------------------------------- */
 
+/**
+ * Sets up the popup each time it opens.
+ *
+ * Restores the settings, finds the active tab, wires the event handlers and checks the
+ * backend connection. Then it picks the first screen, in this order of priority:
+ *   1. a cached result for the tab's URL;
+ *   2. the initial screen, if the stored state belongs to another URL (it is cleared);
+ *   3. the analyzing screen, if an analysis is still running (polling resumes);
+ *   4. the result of a completed analysis kept in the tab state;
+ *   5. otherwise the initial screen.
+ *
+ * @returns {Promise<void>}
+ */
 async function init() {
     console.log('[VERITAS Popup] Initializing...');
 
@@ -383,9 +512,12 @@ async function init() {
     el.resetBtn?.addEventListener('click', forceResetState);
     
     el.settingsBtn?.addEventListener('click', () => showState('settings'));
+    // Reloading re-runs init(), which picks the right screen again from stored data.
     el.backToAnalysisBtn?.addEventListener('click', () => {
-        window.location.reload(); 
+        window.location.reload();
     });
+    // The popup switches language at once; the backend uses the new language from the
+    // next analysis, when background.js reads `appLanguage`.
     el.languageSelect?.addEventListener('change', async (e) => {
         currentLanguage = e.target.value;
         await chrome.storage.local.set({ appLanguage: currentLanguage });
@@ -402,11 +534,14 @@ async function init() {
                     enabled: enabled
                 });
             } catch (err) {
+                // No content script in the tab (e.g. a chrome:// page); the setting is
+                // still saved and applies to the next analysis.
                 console.log('[VERITAS Popup] Could not toggle highlights:', err.message);
             }
         }
     });
-    
+
+    // parsed_text.html reads the tab's state, or the cached result for the URL.
     document.getElementById('viewParsedTextBtn')?.addEventListener('click', () => {
         const encodedUrl = encodeURIComponent(currentTabUrl || '');
         chrome.tabs.create({ url: `parsed_text.html?tabId=${currentTabId}&articleUrl=${encodedUrl}` });
@@ -417,6 +552,7 @@ async function init() {
     el.prevHighlight?.addEventListener('click', () => navigateHighlight(-1));
     el.nextHighlight?.addEventListener('click', () => navigateHighlight(1));
 
+    // Not awaited: the connection indicator updates on its own.
     checkConnection();
 
     const cached = await getCachedResult();
@@ -451,6 +587,14 @@ async function init() {
     showState('initial');
 }
 
+/**
+ * Clears the tab's analysis state and returns to the initial screen.
+ *
+ * This does not abort a running analysis: performAnalysis() in background.js keeps
+ * going and writes its final state when it finishes.
+ *
+ * @returns {Promise<void>}
+ */
 async function forceResetState() {
     console.log('[VERITAS Popup] Force resetting state...');
     if (currentTabId) {
@@ -462,6 +606,11 @@ async function forceResetState() {
 }
 
 
+/**
+ * Applies the current language to every element with a `data-i18n` attribute
+ * (Ukrainian is the fallback) and relabels the details toggle for its current state.
+ * The element's whole text is replaced, so `data-i18n` elements must contain text only.
+ */
 function applyTranslations() {
     const dict = translations[currentLanguage] || translations["uk"];
     document.querySelectorAll('[data-i18n]').forEach(element => {
@@ -478,6 +627,16 @@ function applyTranslations() {
 }
 
 
+/* -------------------------------------------------------------------------- */
+/* Screens and analysis flow                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Shows one screen of the popup and hides the others. The loading messages rotate only
+ * while the analyzing screen is visible.
+ *
+ * @param {'initial'|'analyzing'|'results'|'error'|'settings'} stateName - Screen to show.
+ */
 function showState(stateName) {
     el.stateInitial?.classList.add('hidden');
     el.stateAnalyzing?.classList.add('hidden');
@@ -509,6 +668,14 @@ function showState(stateName) {
     }
 }
 
+/**
+ * Updates the three progress dots: dots up to `step` are active, earlier ones done.
+ *
+ * @param {number} step - Current step: 1 = extracting, 2 = waiting for the backend,
+ *     3 = done.
+ * @param {string} [message] - Progress text from the state. Currently unused: the status
+ *     line shows the rotating loading messages instead.
+ */
 function updateProgress(step, message) {
     el.dot1?.classList.toggle('active', step >= 1);
     el.dot1?.classList.toggle('done', step > 1);
@@ -518,7 +685,11 @@ function updateProgress(step, message) {
 }
 
 
-
+/**
+ * Asks background.js for a cached result for the active tab's URL.
+ *
+ * @returns {Promise<AnalysisResponse|null>} A result younger than one hour, or `null`.
+ */
 async function getCachedResult() {
     if (!currentTabUrl) return null;
 
@@ -530,6 +701,11 @@ async function getCachedResult() {
     });
 }
 
+/**
+ * Asks background.js for the analysis state of the active tab.
+ *
+ * @returns {Promise<AnalysisState|null>} The state, or `null` if there is none.
+ */
 async function getAnalysisState() {
     if (!currentTabId) return null;
 
@@ -541,6 +717,11 @@ async function getAnalysisState() {
     });
 }
 
+/**
+ * Starts a new analysis of the active tab and switches to the analyzing screen.
+ *
+ * @returns {Promise<void>}
+ */
 async function startAnalysis() {
     if (!currentTabId || !currentTabUrl) {
         showError('No active tab found');
@@ -551,8 +732,10 @@ async function startAnalysis() {
     showState('analyzing');
     updateProgress(1, 'Extracting content...');
 
+    // Clear the previous run first so that polling cannot pick up its stale result.
     await chrome.runtime.sendMessage({ action: 'CLEAR_STATE', tabId: currentTabId });
 
+    // Not awaited: background.js answers at once and reports progress via the state.
     chrome.runtime.sendMessage({
         action: 'START_ANALYSIS',
         tabId: currentTabId,
@@ -562,12 +745,17 @@ async function startAnalysis() {
     startPolling();
 }
 
+/**
+ * Polls the tab's analysis state every 500 ms and moves to the results or error screen
+ * when the run ends. Replaces any polling loop that is already running.
+ */
 function startPolling() {
     if (pollInterval) clearInterval(pollInterval);
 
     pollInterval = setInterval(async () => {
         const state = await getAnalysisState();
 
+        // No state yet: background.js has not written the first one.
         if (!state) return;
 
         if (state.status === 'analyzing') {
@@ -582,6 +770,7 @@ function startPolling() {
     }, 500);
 }
 
+/** Stops the polling loop. Safe to call when it is not running. */
 function stopPolling() {
     if (pollInterval) {
         clearInterval(pollInterval);
@@ -590,7 +779,16 @@ function stopPolling() {
 }
 
 
+/* -------------------------------------------------------------------------- */
+/* Results                                                                    */
+/* -------------------------------------------------------------------------- */
 
+/**
+ * Renders an analysis result: score ring, criterion scores, radar chart, explainer and
+ * highlight navigator. The details panel starts collapsed.
+ *
+ * @param {AnalysisResponse} result - Backend response to display.
+ */
 function showResults(result) {
     showState('results');
 
@@ -612,6 +810,7 @@ function showResults(result) {
         objectivity: c.objectivity || 0
     });
 
+    // textContent, not innerHTML: the explainer is model-generated text.
     if (el.explainerText && result.explainer) {
         el.explainerText.textContent = result.explainer;
     }
@@ -626,6 +825,12 @@ function showResults(result) {
     if (el.toggleDetails) el.toggleDetails.textContent = dict["view_breakdown"];
 }
 
+/**
+ * Shows a criterion score rounded to an integer and colored by its band.
+ *
+ * @param {?HTMLElement} element - Target element.
+ * @param {number|undefined} value - Score, 0-100; left untouched when missing.
+ */
 function setMetric(element, value) {
     if (!element || value === undefined) return;
     element.textContent = value.toFixed(0);
@@ -633,13 +838,22 @@ function setMetric(element, value) {
     element.classList.add(getScoreClass(value));
 }
 
+/**
+ * Maps a score to its color band. The thresholds (70 and 40) are shared with
+ * `scoreTone()` in veritas-landing/src/lib/scoring.ts.
+ *
+ * @param {number} score - Score, 0-100.
+ * @returns {'score-high'|'score-mid'|'score-low'} CSS class defined in styles.css.
+ */
 function getScoreClass(score) {
     if (score >= 70) return 'score-high';
     if (score >= 40) return 'score-mid';
     return 'score-low';
 }
 
+/** Expands or collapses the details panel and updates the toggle's label. */
 function toggleDetailsPanel() {
+    // classList.toggle() returns true when the class is now present, i.e. hidden.
     const isHidden = el.detailsPanel?.classList.toggle('hidden');
     const dict = translations[currentLanguage] || translations["uk"];
     if (el.toggleDetails) {
@@ -647,6 +861,11 @@ function toggleDetailsPanel() {
     }
 }
 
+/**
+ * Shows the error screen and stops polling.
+ *
+ * @param {string} [message] - Error to display; a generic one is used when empty.
+ */
 function showError(message) {
     showState('error');
     if (el.errorText) el.errorText.textContent = message || 'An error occurred';
@@ -654,7 +873,23 @@ function showError(message) {
 }
 
 
+/* -------------------------------------------------------------------------- */
+/* Highlight navigator                                                        */
+/* -------------------------------------------------------------------------- */
 
+/*
+ * Navigator indices refer to currentHighlights, i.e. the API order. The content script
+ * resolves them against the highlight spans in document order, so both orders must
+ * agree for the navigator to land on the intended paragraph.
+ */
+
+/**
+ * Shows the per-severity counts as badges, hiding badges with a count of zero and the
+ * whole navigator when there is nothing to show. The previous/next controls stay hidden
+ * until the user picks a badge.
+ *
+ * @param {Highlight[]} highlights - Highlights of the result on screen.
+ */
 function updateHighlightNavigator(highlights) {
     if (!highlights || highlights.length === 0) {
         el.highlightNavigator?.classList.add('hidden');
@@ -677,6 +912,12 @@ function updateHighlightNavigator(highlights) {
     el.navControls?.classList.add('hidden');
 }
 
+/**
+ * Scrolls the page to the first highlight of a severity and reveals the
+ * previous/next controls.
+ *
+ * @param {'warning'|'risk'} severity - Severity of the clicked badge.
+ */
 function jumpToHighlight(severity) {
     const filtered = currentHighlights.filter(h => h.severity === severity);
     if (filtered.length === 0) return;
@@ -688,6 +929,11 @@ function jumpToHighlight(severity) {
     showNavControls();
 }
 
+/**
+ * Moves to the previous or next highlight, wrapping around at both ends.
+ *
+ * @param {-1|1} direction - `-1` for previous, `1` for next.
+ */
 function navigateHighlight(direction) {
     if (currentHighlights.length === 0) return;
 
@@ -699,17 +945,24 @@ function navigateHighlight(direction) {
     updateNavPosition();
 }
 
+/** Reveals the previous/next controls with the current position. */
 function showNavControls() {
     el.navControls?.classList.remove('hidden');
     updateNavPosition();
 }
 
+/** Updates the "n of N" position label of the navigator. */
 function updateNavPosition() {
     if (el.navPosition) {
         el.navPosition.textContent = `${currentHighlightIndex + 1} of ${currentHighlights.length}`;
     }
 }
 
+/**
+ * Asks the content script of the active tab to scroll to a highlight.
+ *
+ * @param {number} index - Highlight index, passed on as is.
+ */
 function scrollToHighlightInPage(index) {
     if (!currentTabId) return;
 
@@ -717,6 +970,8 @@ function scrollToHighlightInPage(index) {
         action: 'scrollToHighlight',
         index: index
     }, (response) => {
+        // Reading lastError marks it as handled, so Chrome does not log an "Unchecked
+        // runtime.lastError" warning when the tab has no content script.
         if (chrome.runtime.lastError) {
             console.log('[VERITAS Popup] Could not scroll to highlight:', chrome.runtime.lastError.message);
         }
@@ -724,7 +979,16 @@ function scrollToHighlightInPage(index) {
 }
 
 
+/* -------------------------------------------------------------------------- */
+/* Backend connection                                                         */
+/* -------------------------------------------------------------------------- */
 
+/**
+ * Checks the backend's `GET /health` endpoint and updates the connection indicator in
+ * the footer. Any failure, including a non-2xx status, shows "Offline".
+ *
+ * @returns {Promise<void>}
+ */
 async function checkConnection() {
     try {
         const response = await fetch(`${VERITAS_API_BASE_URL}/health`);
