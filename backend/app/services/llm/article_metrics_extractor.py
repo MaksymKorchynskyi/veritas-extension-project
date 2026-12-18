@@ -1,8 +1,13 @@
-"""Агент метрик статті: цитування, маніпулятивні фрази та підсвічування абзаців."""
+"""Article metrics agent: citations, manipulative phrases and paragraph highlights.
+
+Its counts drive the transparency, objectivity and credibility formulas in
+`app.services.scoring`; the found snippets are returned to the extension as evidence.
+"""
 
 from app.models.schemas import JudgeEvaluation
 from app.services.llm.base_agent import run_agent
 
+# System prompt. The response schema is `JudgeEvaluation`.
 ARTICLE_METRICS_PROMPT = """
 You are the VERITAS ArticleMetricsExtractor. You function as a strict, objective linguistic and structural analyzer for the Beta Reputation System (BRS) framework.
 Your mandate is to process the article text and extract precise quantitative variables AND the exact text evidence. Analytical rigor is required.
@@ -75,12 +80,16 @@ Catalog each identified citation and each identified emotional phrase.
 async def extract_article_metrics(
     article_text: str, cv_results: dict[str, list[dict[str, str]]], language: str
 ) -> JudgeEvaluation | None:
-    """Запускає ArticleMetricsExtractor для підрахунку цитувань та маніпулятивних фраз.
+    """Run the ArticleMetricsExtractor to count citations and manipulative phrases.
 
     Args:
-        article_text: Текст статті з маркерами `[ID: n]` перед абзацами.
-        cv_results: Результати перехресної верифікації (ключ `verified_claims`).
-        language: Мова відповіді (`uk` або `en`).
+        article_text: Article text with an `[ID: n]` marker before each paragraph.
+        cv_results: Cross-verification results (key `verified_claims`), given to the
+            model as context.
+        language: Language of the explainer and highlight texts (`uk` or `en`).
+
+    Returns:
+        The article metrics, or None if the agent failed.
     """
     cv_claims = cv_results.get("verified_claims", [])
     cv_context = "NO CROSS-VERIFICATION DATA AVAILABLE."

@@ -1,3 +1,7 @@
+/**
+ * "Quick start" section: three numbered setup steps, each with a decorative
+ * illustration tile, and a button that copies the whole setup script.
+ */
 import type { ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { CLONE_COMMAND } from '../lib/links';
@@ -6,6 +10,10 @@ import { SAMPLE_SCORES } from '../lib/scoring';
 import { Reveal, ScoreRing, SectionHead } from './ui';
 import styles from './Steps.module.css';
 
+/**
+ * Full setup script copied by the button; the visible code line shows only the
+ * clone command. Keep it in step with the Quick start section of the README.
+ */
 const SETUP = `${CLONE_COMMAND}
 cd veritas-extension-project/backend
 python -m venv venv && source venv/bin/activate
@@ -13,6 +21,10 @@ pip install -r requirements.txt
 echo "GEMINI_API_KEY=your_key" > .env
 uvicorn app.main:app --reload --port 8000`;
 
+/**
+ * Decorative terminal: the server starting and a `/health` check. The `<pre>`
+ * keeps the explicit `'\n'` line breaks.
+ */
 function TerminalTile() {
   return (
     <div className={`${styles.tile} ${styles.terminal}`} aria-hidden="true">
@@ -38,6 +50,10 @@ function TerminalTile() {
   );
 }
 
+/**
+ * Decorative chrome://extensions page with the unpacked extension loaded. The
+ * version shown matches extension/manifest.json.
+ */
 function ExtensionsTile() {
   return (
     <div className={`${styles.tile} ${styles.extensions}`} aria-hidden="true">
@@ -60,6 +76,7 @@ function ExtensionsTile() {
   );
 }
 
+/** Decorative article snippet with the three highlight colors and a small score ring. */
 function ArticleTile() {
   return (
     <div className={`${styles.tile} ${styles.article}`} aria-hidden="true">
@@ -76,6 +93,7 @@ function ArticleTile() {
   );
 }
 
+/** Step content; `tile` is the illustration rendered under the text. */
 const STEPS: Array<{ title: string; text: ReactNode; tile: ReactNode }> = [
   {
     title: 'Start the backend',
@@ -104,6 +122,11 @@ const STEPS: Array<{ title: string; text: ReactNode; tile: ReactNode }> = [
   },
 ];
 
+/**
+ * Quick start section. The steps are an ordered list (the visible numbers are
+ * decorative, "Step N:" is announced instead), and a visually hidden
+ * `role="status"` region announces the copy confirmation to screen readers.
+ */
 export function Steps() {
   const { copied, copy } = useCopy();
 

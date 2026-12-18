@@ -1,3 +1,11 @@
+/*
+ * Fixed site header (Header.tsx). Desktop: logo, centered nav pill and actions
+ * on a three-column grid. Below 1024px: logo, actions and a menu toggle that
+ * opens a full-width sheet. Keep the breakpoint in sync with Header.tsx.
+ */
+
+/* Invisible 24px strip at the top of the page; when it scrolls out of view,
+   Header.tsx sets data-scrolled and the bar gets its surface. */
 .sentinel {
   position: absolute;
   top: 0;
@@ -8,6 +16,7 @@
 .header {
   position: fixed;
   inset: 0 0 auto;
+  /* Above all page content; only the skip link (1000) sits higher. */
   z-index: 100;
   transition:
     background-color 0.3s,
@@ -21,6 +30,7 @@
   box-shadow: 0 1px 0 var(--c-line);
 }
 
+/* Equal flexible side columns keep the nav pill exactly centered. */
 .bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -74,7 +84,7 @@
   justify-self: end;
   gap: 18px;
 }
-/* Same height as the nav pill and the logo, so every item shares one centre line. */
+/* Same height as the nav pill and the logo, so every item shares one center line. */
 .actions :global(.btn) {
   min-height: 44px;
   padding-block: 0;
@@ -103,6 +113,7 @@
   background: var(--c-white);
 }
 
+/* Mobile menu sheet, shown under the bar while the toggle is expanded. */
 .sheet {
   border-top: 1px solid var(--c-line);
 }
@@ -118,6 +129,7 @@
   border-bottom: 1px solid var(--c-line);
 }
 
+/* Responsive */
 @media (max-width: 1023px) {
   .bar {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -138,6 +150,7 @@
     display: none;
   }
 }
+/* Very narrow screens: drop the call to action, keep the menu toggle. */
 @media (max-width: 420px) {
   .actions :global(.btn) {
     display: none;

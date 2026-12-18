@@ -1,3 +1,12 @@
+/*
+ * Core features bento grid (Features.tsx).
+ *
+ * Desktop layout on a 12-column grid: card A is tall on the left (two rows),
+ * B spans the rest of the first row, C and D share the second, E and F split
+ * the third. Smaller screens fall back to two columns, then one.
+ */
+
+/* Grid */
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -25,7 +34,9 @@
   grid-column: 7 / 13;
 }
 
-/* ---- Card shells ---- */
+/* Card shells
+   `.card h3` and `.card p` set the default type; mock-up text overrides it
+   with !important where a smaller or tighter size is needed. */
 .card {
   position: relative;
   overflow: hidden;
@@ -74,7 +85,7 @@
   font-size: clamp(2.2rem, 1.6rem + 2vw, 3.4rem) !important;
 }
 
-/* ---- A: tall result card ---- */
+/* A: tall result card */
 .a {
   flex-direction: column;
   justify-content: space-between;
@@ -172,7 +183,9 @@
   margin-top: 24px;
 }
 
-/* ---- B: claims ---- */
+/* B: claims
+   The phone frame has no bottom border and sits on the card's bottom edge,
+   so it looks cut off by the card. */
 .b {
   justify-content: space-between;
   padding-right: 0;
@@ -248,7 +261,8 @@
   font-weight: 700;
 }
 
-/* ---- C: highlights ---- */
+/* C: highlights */
+/* Decorative concentric rings: one element, the border plus inner and outer box-shadows. */
 .c {
   flex-direction: column;
   justify-content: space-between;
@@ -304,7 +318,8 @@
   color: var(--c-oxblood);
 }
 
-/* ---- D: outlets ---- */
+/* D: outlets */
+/* Overlapping avatars: a negative margin stacks them, the border separates them. */
 .d {
   flex-direction: column;
   align-items: center;
@@ -360,7 +375,8 @@
   color: var(--c-amber);
 }
 
-/* ---- E: formula ---- */
+/* E: formula
+   The tilted card bleeds past the right padding; the card's overflow clips it. */
 .e {
   justify-content: space-between;
   align-items: center;
@@ -399,7 +415,7 @@
   opacity: 0.7;
 }
 
-/* ---- F: weights donut ---- */
+/* F: weights donut */
 .f {
   justify-content: space-between;
   align-items: center;
@@ -465,7 +481,7 @@
   color: var(--c-espresso-900);
 }
 
-/* ---- Responsive ---- */
+/* Responsive */
 @media (max-width: 1040px) {
   .a {
     grid-column: 1 / 6;

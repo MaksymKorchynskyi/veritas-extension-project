@@ -1,6 +1,9 @@
 /*
+ * Hero browser demo (BrowserMock.tsx).
+ *
  * --u is "one design pixel": 1px when there is room for the full design width,
  * proportionally less on smaller screens. All sizes below are N × --u.
+ * The scene is a size container, so --u follows its width (100cqi), not the viewport's.
  */
 .scene {
   container-type: inline-size;
@@ -45,6 +48,7 @@
 }
 
 .browser {
+  /* Design width in px: 1120 for the desktop layout, 780 for the narrow one. */
   --design: 1120;
   --u: min(1px, calc(100cqi / var(--design)));
 
@@ -83,9 +87,7 @@
   flex: none;
 }
 
-/* ------------------------------------------------------------------ */
-/* Window chrome                                                       */
-/* ------------------------------------------------------------------ */
+/* Window chrome */
 .tabs {
   display: flex;
   align-items: flex-end;
@@ -249,9 +251,7 @@
   background: linear-gradient(135deg, #c9b29c, #8d6e63);
 }
 
-/* ------------------------------------------------------------------ */
-/* The news site                                                       */
-/* ------------------------------------------------------------------ */
+/* The news site */
 .viewport {
   position: relative;
   height: calc(660 * var(--u));
@@ -517,9 +517,8 @@
   color: #b3261e;
 }
 
-/* ------------------------------------------------------------------ */
-/* Veritas popup                                                       */
-/* ------------------------------------------------------------------ */
+/* Veritas popup */
+/* Hidden while idle; drops in when playback leaves the idle phase. */
 .popup {
   position: absolute;
   top: calc(8 * var(--u));
@@ -546,7 +545,7 @@
   opacity: 1;
   translate: 0 0;
 }
-/* Points at the centre of the V button in the toolbar. */
+/* Points at the center of the V button in the toolbar. */
 .caret {
   position: absolute;
   top: calc(-7 * var(--u));
@@ -635,6 +634,7 @@
   border-top-color: var(--c-amber);
   animation: spin 1s linear infinite;
 }
+/* Re-keyed per message in BrowserMock.tsx, so status-in replays for each one. */
 .status {
   min-height: 1.5em;
   font-size: calc(13 * var(--u));
@@ -709,6 +709,7 @@
   stroke: var(--tone);
   stroke-width: 6;
   stroke-linecap: round;
+  /* Delayed so the ring fills after the result panel has faded in. */
   transition: stroke-dashoffset 1.6s var(--ease-out) 0.6s;
 }
 .ringValue {
@@ -771,6 +772,7 @@
   border-radius: inherit;
   background: var(--tone);
   transform-origin: left;
+  /* Starts just after the ring, so the result builds up from top to bottom. */
   transition: transform 1.4s var(--ease-out) 0.75s;
 }
 
@@ -830,9 +832,7 @@
   font-weight: 700;
 }
 
-/* ------------------------------------------------------------------ */
-/* Narrow design (phones): drop the sidebar and the second tab        */
-/* ------------------------------------------------------------------ */
+/* Narrow design (phones): drop the sidebar and the second tab */
 @container (max-width: 760px) {
   .tabIdle,
   .siteNav,

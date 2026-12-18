@@ -1,3 +1,6 @@
+# Builds the landing page (veritas-landing/) and publishes it to GitHub Pages.
+# Runs on pushes to merge/final-integration that touch the landing page or this
+# workflow, and can be started manually from the Actions tab.
 name: Deploy landing to GitHub Pages
 
 on:
@@ -38,6 +41,7 @@ jobs:
 
       - run: npm ci
 
+      # Type-check, client build, SSR build and prerender into dist/.
       - run: npm run build
         env:
           # e.g. "/veritas-extension-project/" (or "/" with a custom domain)

@@ -1,3 +1,5 @@
+// Solution-style root config: `tsc -b` type-checks both projects below.
+// Vite does the actual compilation, so neither project emits files.
 {
   "files": [],
   "references": [

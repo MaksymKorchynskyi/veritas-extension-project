@@ -1,3 +1,7 @@
+/**
+ * "Scoring" section: one card per criterion and an interactive playground
+ * that runs the real model (src/lib/scoring.ts) in the browser.
+ */
 import { useId, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { CircleCheck, RotateCcw } from 'lucide-react';
@@ -8,6 +12,10 @@ import type { ScoreInputs } from '../lib/scoring';
 import { Meter, Reveal, ScoreRing, SectionHead } from './ui';
 import styles from './Scoring.module.css';
 
+/**
+ * Criterion cards. Weights, base rates and evidence weights describe
+ * backend/app/services/scoring.py; keep them in sync with it.
+ */
 const CRITERIA = [
   {
     name: 'Transparency',
@@ -39,11 +47,17 @@ const CRITERIA = [
   },
 ];
 
+/** Name of one playground input. */
 type Field = keyof ScoreInputs;
 
+/**
+ * The claim counters share one budget: the backend verifies at most five claims
+ * per article (`MAX_CLAIMS_TO_VERIFY` in backend/app/services/cross_verification.py).
+ */
 const CLAIM_FIELDS: Field[] = ['confirmed', 'contradicted', 'unverified'];
 const MAX_CLAIMS = 5;
 
+/** Playground sliders; `format` customizes how the current value is displayed. */
 const SLIDERS: Array<{ field: Field; label: string; min: number; max: number; step: number; format?: (v: number) => string }> = [
   { field: 'confirmed', label: 'Confirmed claims', min: 0, max: 5, step: 1 },
   { field: 'contradicted', label: 'Contradicted claims', min: 0, max: 5, step: 1 },
@@ -54,6 +68,7 @@ const SLIDERS: Array<{ field: Field; label: string; min: number; max: number; st
   { field: 'domainTrust', label: 'Domain reputation', min: 0, max: 1, step: 0.05, format: (v) => v.toFixed(2) },
 ];
 
+/** Interactive playground: every slider change recomputes the scores with `computeScores()`. */
 function Playground() {
   const [inputs, setInputs] = useState<ScoreInputs>(SAMPLE_INPUTS);
   const scores = useMemo(() => computeScores(inputs), [inputs]);
@@ -87,7 +102,9 @@ function Playground() {
           {SLIDERS.map((s) => {
             const id = `${uid}-${s.field}`;
             const value = inputs[s.field];
-            // The extractor returns at most five claims in total.
+            // The extractor returns at most five claims in total. The value is
+            // clamped in onChange instead of lowering the native `max`, so the
+            // slider's scale stays the same while the budget changes.
             const max = CLAIM_FIELDS.includes(s.field) ? Math.min(s.max, MAX_CLAIMS - claimsUsed + value) : s.max;
             return (
               <div key={s.field} className={styles.slider}>
@@ -101,6 +118,7 @@ function Playground() {
                   step={s.step}
                   value={value}
                   onChange={(e) => set(s.field, Math.min(Number(e.target.value), max))}
+                  // `--fill` paints the filled part of the track (Scoring.module.css).
                   style={{ '--fill': `${((value - s.min) / (s.max - s.min)) * 100}%` } as CSSProperties}
                 />
               </div>
@@ -130,6 +148,7 @@ function Playground() {
   );
 }
 
+/** Scoring section. */
 export function Scoring() {
   return (
     <section id="scoring" className={cx('section', styles.section)} aria-labelledby="scoring-title">

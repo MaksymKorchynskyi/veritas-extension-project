@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Запускає тести та бенчмарки VERITAS з каталогу backend.
+# Run the VERITAS backend tests and benchmarks.
+#
+# Usage (from any directory; the script switches to backend/ itself):
 #
 #   tests/run_all_tests.sh [all|unit|bench|charts]
 #
-# unit   - офлайн юніт-тести (pytest), ключ Gemini не потрібен
-# bench  - бенчмарк на 50 статтях ISOT (потрібні запущений сервер і GEMINI_API_KEY)
-# charts - графіки за останніми результатами бенчмарку
+# Modes:
+#   unit   - offline unit tests (pytest); no Gemini API key required
+#   bench  - API benchmark on 50 ISOT articles (needs a running server with GEMINI_API_KEY)
+#   charts - charts from the latest benchmark results
+#   all    - all of the above (default), then prints the path of the manual E2E dashboard
+#
+# Run it with the backend virtualenv active, so `python` resolves to the project interpreter.
 set -euo pipefail
 
+# Resolve paths relative to backend/, regardless of the caller's working directory.
 cd "$(dirname "$0")/.."
 
 mode="${1:-all}"

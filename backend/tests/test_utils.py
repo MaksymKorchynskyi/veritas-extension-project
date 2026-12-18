@@ -1,3 +1,5 @@
+"""Tests for `app.utils.get_domain`: host normalization and malformed URLs."""
+
 import pytest
 
 from app.utils import get_domain
@@ -18,4 +20,5 @@ from app.utils import get_domain
     ],
 )
 def test_get_domain(url: str, expected: str) -> None:
+    """The host is lower-cased and loses `www.`, port and credentials; bad input gives ""."""
     assert get_domain(url) == expected

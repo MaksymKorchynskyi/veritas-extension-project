@@ -1,4 +1,12 @@
-"""Спільна логіка бенчмарків VERITAS: запити до API, підсумки та збереження результатів."""
+"""Shared helpers for the VERITAS benchmark scripts.
+
+Sends benchmark articles to a running `/analyze` endpoint, logs per-article and aggregate
+results (range hits, per-category averages, classification metrics) and writes them to
+`tests/results/` as CSV and JSON for `visualize_results.py` and `test_dashboard.html`.
+
+Each article is a dict with `id`, `category` (`A`/`B`/`C`), `expected` (an
+inclusive `(low, high)` Trust Score range), `title`, `url` and `paragraphs`.
+"""
 
 import asyncio
 import csv
@@ -21,12 +29,15 @@ RESULTS_DIR = Path(__file__).parent / "results"
 
 REQUEST_TIMEOUT_S = 120.0
 HEALTH_TIMEOUT_S = 5.0
+# Pause between articles, in seconds, to stay within the Gemini and DuckDuckGo rate limits.
 DELAY_BETWEEN_REQUESTS_S = 3
+# Trust Score below which an article is predicted unreliable (the class of categories B and C).
 CLASSIFICATION_THRESHOLD = 40
+# Gap between the mean scores of categories A and C above which separation counts as good.
 SEPARATION_TARGET = 25
 RULE = "=" * 65
 
-# Ці маркери записуються у файли результатів, а test_dashboard.html порівнює з ними значення.
+# These markers are written to the result files, and test_dashboard.html compares against them.
 IN_RANGE_MARK = "✅"
 OUT_OF_RANGE_MARK = "❌"
 
@@ -46,18 +57,35 @@ CSV_FIELDS = [
 ]
 CATEGORY_LABELS = {"A": "Quality", "B": "Biased", "C": "Fake/Manipulative"}
 
+# A benchmark article (see the module docstring) and the result row produced for it.
 Article = dict[str, Any]
 Result = dict[str, Any]
 
 
 def configure_logging() -> None:
-    """Налаштовує вивід бенчмарків: лише текст повідомлень, без службових префіксів."""
+    """Log plain messages without level/logger prefixes and silence per-request httpx logs."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
-async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
-    """Надсилає одну статтю на API та повертає структурований результат."""
+async def analyze_one(
+    client: httpx.AsyncClient, article: Article, *, bypass_cache: bool = False
+) -> Result:
+    """Send one article to the API and return a structured result row.
+
+    Paragraph IDs are numbered from 1 and the response language is always English.
+
+    Args:
+        client: Shared HTTP client.
+        article: Benchmark article to analyze.
+        bypass_cache: Send `Cache-Control: no-cache`, so the server analyzes the article
+            again instead of returning a cached result.
+
+    Returns:
+        A result dict whose `status` is `OK` (scores, range check and the full API
+        response), `HTTP_ERROR`, `CONNECTION_ERROR` or `EXCEPTION` (with `error`).
+        Errors are returned rather than raised, so one failing article does not stop a run.
+    """
     paragraphs = [{"id": i + 1, "text": p} for i, p in enumerate(article["paragraphs"])]
     payload = {
         "url": article["url"],
@@ -69,7 +97,8 @@ async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
 
     start = time.time()
     try:
-        resp = await client.post(API_URL, json=payload, timeout=REQUEST_TIMEOUT_S)
+        headers = {"Cache-Control": "no-cache"} if bypass_cache else None
+        resp = await client.post(API_URL, json=payload, headers=headers, timeout=REQUEST_TIMEOUT_S)
         elapsed = round(time.time() - start, 2)
 
         if resp.status_code != 200:
@@ -108,7 +137,7 @@ async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
             "status": "CONNECTION_ERROR",
             "error": "Cannot connect to backend. Is uvicorn running?",
         }
-    except Exception as exc:  # noqa: BLE001 - бенчмарк має пережити збій окремої статті
+    except Exception as exc:  # noqa: BLE001 - one failing article must not abort the run
         return {
             "id": article["id"],
             "status": "EXCEPTION",
@@ -118,7 +147,7 @@ async def analyze_one(client: httpx.AsyncClient, article: Article) -> Result:
 
 
 async def backend_is_healthy() -> bool:
-    """Перевіряє, чи відповідає бекенд на /health, і логує підказку, якщо ні."""
+    """Return whether the backend answers `/health`; log how to start it if not."""
     async with httpx.AsyncClient() as client:
         try:
             health = await client.get(HEALTH_URL, timeout=HEALTH_TIMEOUT_S)
@@ -134,7 +163,10 @@ async def backend_is_healthy() -> bool:
 
 
 async def run_articles(articles: Sequence[Article]) -> list[Result]:
-    """Послідовно аналізує статті (з паузою між запитами) та логує результат кожної."""
+    """Analyze articles one at a time, pausing between requests, and log each result.
+
+    Requests are sent one at a time to stay within the Gemini and DuckDuckGo rate limits.
+    """
     results: list[Result] = []
     async with httpx.AsyncClient() as client:
         for article in articles:
@@ -169,12 +201,20 @@ async def run_articles(articles: Sequence[Article]) -> list[Result]:
 
 
 def ok_only(results: Sequence[Result]) -> list[Result]:
-    """Повертає лише успішні результати."""
+    """Return only the results whose status is `OK`."""
     return [r for r in results if r.get("status") == "OK"]
 
 
 def log_summary(title: str, results: Sequence[Result]) -> None:
-    """Логує підсумок: кількість, влучання в діапазон, час відповіді та середнє по категоріях."""
+    """Log a run summary: counts, range hits, response times and per-category score stats.
+
+    Also logs the separation between categories A and C and, if any article succeeded, the
+    binary classification metrics.
+
+    Args:
+        title: Heading printed above the summary.
+        results: All results of the run, including failed ones.
+    """
     ok_results = ok_only(results)
     correct = sum(1 for r in ok_results if r.get("in_range") == IN_RANGE_MARK)
 
@@ -228,7 +268,11 @@ def log_summary(title: str, results: Sequence[Result]) -> None:
 
 
 def _log_classification_metrics(ok_results: Sequence[Result]) -> None:
-    """Рахує precision/recall/F1: категорії B та C вважаються «ненадійними»."""
+    """Log precision, recall, F1 and accuracy of a reliable/unreliable split.
+
+    Categories B and C are the positive ("unreliable") class; an article is predicted
+    unreliable when its Trust Score is below `CLASSIFICATION_THRESHOLD`.
+    """
     threshold = CLASSIFICATION_THRESHOLD
     unreliable = ("B", "C")
     tp = sum(1 for r in ok_results if r["category"] in unreliable and r["trust_score"] < threshold)
@@ -256,9 +300,16 @@ def save_results(
     json_name: str,
     latest_csv_name: str,
 ) -> None:
-    """Зберігає успішні результати у CSV (з міткою часу та «останній») і JSON.
+    """Save successful results as a timestamped CSV, a "latest" CSV and a JSON file.
 
-    JSON записується завжди (навіть порожній); CSV лише за наявності успішних результатів.
+    The JSON file is always written, even when empty; the CSV files only when at least one
+    article succeeded, so a failed run does not overwrite the previous "latest" CSV.
+
+    Args:
+        results: All results of the run; only `OK` rows are saved.
+        timestamped_csv_prefix: File name prefix of the CSV stamped with the current time.
+        json_name: File name of the JSON output (includes the full API responses).
+        latest_csv_name: File name of the CSV that always holds the most recent run.
     """
     RESULTS_DIR.mkdir(exist_ok=True)
     ok_results = ok_only(results)
@@ -279,6 +330,7 @@ def save_results(
 
 
 def _write_csv(path: Path, rows: Sequence[Result]) -> None:
+    """Write `rows` to `path` using `CSV_FIELDS`, ignoring any extra keys."""
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction="ignore")
         writer.writeheader()

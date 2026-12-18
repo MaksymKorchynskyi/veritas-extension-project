@@ -1,3 +1,7 @@
+/**
+ * Site footer: about blurb with a copyable clone command, link columns, the
+ * closing call to action and an oversized SVG wordmark.
+ */
 import { ArrowUpRight, Check, Copy, Sparkle } from 'lucide-react';
 import { CLONE_COMMAND, LINKS, NAV } from '../lib/links';
 import { useCopy } from '../lib/hooks';
@@ -5,6 +9,7 @@ import { SAMPLE_SCORES } from '../lib/scoring';
 import { Logo, Reveal } from './ui';
 import styles from './Footer.module.css';
 
+/** Link columns; each one renders as its own labeled `<nav>`. */
 const COLUMNS = [
   { title: 'Product', links: NAV.map((n) => ({ label: n.label, href: n.href })) },
   {
@@ -27,10 +32,14 @@ const COLUMNS = [
   },
 ];
 
+/** External links open in a new tab; in-page anchors do not. */
 const isExternal = (href: string) => href.startsWith('http');
 
+/** Site footer. */
 export function Footer() {
   const { copied, copy } = useCopy();
+  // Computed at render time, so the prerendered year can be stale until the
+  // page hydrates; `suppressHydrationWarning` on its <span> allows that mismatch.
   const year = new Date().getFullYear();
 
   return (
@@ -44,6 +53,7 @@ export function Footer() {
               Get the source
             </label>
             <div className={styles.clone}>
+              {/* Read-only field, so the command can also be selected and copied by hand. */}
               <input id="clone-cmd" type="text" readOnly value={CLONE_COMMAND} onFocus={(e) => e.currentTarget.select()} />
               <button type="button" onClick={() => copy(CLONE_COMMAND)} aria-label={copied ? 'Copied' : 'Copy clone command'}>
                 {copied ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}

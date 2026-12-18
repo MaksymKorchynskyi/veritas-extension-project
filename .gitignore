@@ -9,16 +9,20 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 
-# MacOS (якщо ви працюєте на Mac)
+# macOS
 .DS_Store
 
 # IDE
 .vscode/
 .cursor/
 
-#Logs
+# Local backend server logs and PID file
 backend/uvicorn.log
 backend/uvicorn.pid
+
+# Only docs/assets/ (README images) is tracked under docs/
 docs/*
 !docs/assets/
+
+# Benchmark output (CSV/JSON consumed by the charts and the dashboard)
 backend/tests/results/

@@ -1,4 +1,18 @@
-"""Головний конвеєр аналізу статті за моделлю Metzger (2007) зі скорингом BRS."""
+"""Main article analysis pipeline, following the Metzger (2007) model, with BRS scoring.
+
+Stages of `process_article`:
+
+1. Evidence gathering, concurrently: LLM extraction of verifiable claims and the domain
+   reputation lookup.
+2. Cross-verification of the claims against DuckDuckGo search results.
+3. Article metrics (LLM): citations, manipulative phrases and paragraph highlights.
+4. Scoring with the Beta Reputation System (Jøsang & Ismail, 2002).
+5. A final natural-language summary of the verdict (LLM).
+
+Failures degrade gracefully: a failed claim, reputation or summary step is logged and
+replaced by a neutral value; only a failed metrics step makes the whole analysis fall
+back to a neutral response.
+"""
 
 import asyncio
 import logging
@@ -34,9 +48,10 @@ from app.utils import get_domain
 
 logger = logging.getLogger(__name__)
 
-NEUTRAL_DOMAIN_TRUST = 0.5  # неінформативний пріор
-NEUTRAL_SCORE = 50
+NEUTRAL_DOMAIN_TRUST = 0.5  # Non-informative prior for an unknown domain.
+NEUTRAL_SCORE = 50  # Score of every criterion in the fallback response.
 
+# System prompt of the final summary agent (see `_summarize`).
 SUMMARY_SYSTEM_PROMPT = """You are the VERITAS AnalysisSummaryGenerator. Your task is to write a concise, professional analytical summary of an article's credibility assessment.
 
 PROTOCOL:
@@ -49,14 +64,23 @@ PROTOCOL:
 7. If cross-verification contradicted claims, mention this explicitly as a critical finding."""
 
 
-# Без docstring навмисно: Pydantic додав би його в JSON-схему, яку бачить модель.
+# Intentionally has no docstring: Pydantic would add it to the JSON schema the model sees.
 class SummaryOutput(BaseModel):  # noqa: D101
     summary: str = Field(..., description="3-5 sentence analytical summary")
 
 
 @dataclass
 class _Verification:
-    """Результат перехресної верифікації тез для подальшого скорингу."""
+    """Cross-verification outcome, collected for scoring and the API response.
+
+    Attributes:
+        highlights: Risk highlights for contradicted claims.
+        claims: Every checked claim with its verdict and evidence URL.
+        n_confirmed: Number of confirmed claims.
+        n_contradicted: Number of contradicted claims.
+        cv_results: Notes on contradicted claims in the shape the metrics agent expects
+            (`{"verified_claims": [{"snippet": ...}]}`).
+    """
 
     highlights: list[GeminiHighlight] = field(default_factory=list)
     claims: list[ExtractedClaimResult] = field(default_factory=list)
@@ -68,14 +92,29 @@ class _Verification:
 
     @property
     def n_unverified(self) -> int:
-        """Кількість реально перевірених тез, які не вдалося ні підтвердити, ні спростувати."""
+        """Number of checked claims that were neither confirmed nor contradicted.
+
+        Claims beyond the verification limit are never checked and are not counted.
+        """
         return len(self.claims) - self.n_confirmed - self.n_contradicted
 
 
 async def _gather_evidence(
     request: AnalysisRequest, article_text: str, article_domain: str
 ) -> tuple[list[VerifiableClaim], DomainReputationResult | None]:
-    """Паралельно витягує тези та перевіряє репутацію домену; збої замінює порожніми значеннями."""
+    """Extract claims and look up the domain reputation concurrently.
+
+    A failure of either task is logged instead of propagated.
+
+    Args:
+        request: The analysis request (source URL and headline).
+        article_text: Article text with an `[ID: n]` marker before each paragraph.
+        article_domain: Bare domain of the article URL.
+
+    Returns:
+        The extracted claims (empty on failure) and the domain reputation (None on
+        failure).
+    """
     common_prompt = f"""
     TODAY'S DATE IS: {datetime.now().strftime("%Y-%m-%d")}.
     SOURCE URL: {request.url}
@@ -106,7 +145,11 @@ async def _gather_evidence(
 
 
 async def _cross_verify(claims: list[VerifiableClaim]) -> _Verification:
-    """Перевіряє тези через DuckDuckGo та готує дані для метрик і скорингу."""
+    """Cross-verify claims through web search and collect the results.
+
+    Contradicted claims are also summarized in `cv_results`, which is passed to the
+    metrics agent so that its assessment takes the contradictions into account.
+    """
     verification = _Verification()
     if not claims:
         return verification
@@ -137,7 +180,10 @@ async def _cross_verify(claims: list[VerifiableClaim]) -> _Verification:
 
 
 def _fallback_response() -> AnalysisResponse:
-    """Нейтральна відповідь, якщо агент метрик не спрацював."""
+    """Build the neutral response returned when the metrics agent fails.
+
+    It carries no `scoring_inputs`, which also keeps it out of the analysis cache.
+    """
     return AnalysisResponse(
         trust_score=NEUTRAL_SCORE,
         criteria=CriteriaScore(
@@ -149,29 +195,45 @@ def _fallback_response() -> AnalysisResponse:
 
 
 def _count_words(paragraphs: list[ParagraphModel]) -> int:
+    """Count whitespace-separated words across all paragraphs."""
     return sum(len(p.text.split()) for p in paragraphs)
 
 
 async def _summarize(prompt: str, fallback: str) -> str:
-    """Генерує фінальний AI-підсумок; при збої повертає `fallback`."""
+    """Generate the final natural-language summary of the analysis.
+
+    Args:
+        prompt: Scores and findings to summarize.
+        fallback: Text to return if the summary agent fails or is unavailable.
+
+    Returns:
+        The generated summary, or `fallback`.
+    """
     try:
         result = await run_agent(prompt, SUMMARY_SYSTEM_PROMPT, SummaryOutput)
-    except Exception as exc:  # noqa: BLE001 - підсумок не критичний, є запасний варіант
+    except Exception as exc:  # noqa: BLE001 - the summary is optional and has a fallback
         logger.warning("Summary generation failed, falling back: %s", exc)
         return fallback
     return result.summary if result else fallback
 
 
 async def process_article(request: AnalysisRequest) -> AnalysisResponse:
-    """Головний конвеєр аналізу за моделлю Metzger (2007).
+    """Run the full analysis pipeline for one article (Metzger, 2007).
 
-    Кроки: збір свідчень (тези та репутація домену), перехресна верифікація,
-    метрики статті, скоринг BRS (Jøsang & Ismail, 2002) і фінальний AI-підсумок.
-    Якщо агент метрик недоступний, повертає нейтральну відповідь без `scoring_inputs`.
+    Steps: evidence gathering (claims and domain reputation), cross-verification,
+    article metrics, BRS scoring (Jøsang & Ismail, 2002) and the final AI summary.
+
+    Args:
+        request: The validated analysis request.
+
+    Returns:
+        The complete analysis. If the metrics agent is unavailable, a neutral response
+        without `scoring_inputs` is returned instead.
     """
     logger.info("Starting Metzger Pipeline for: %s", request.title)
 
     headline = request.title.strip()
+    # The `[ID: n]` markers let the agents refer to paragraphs, e.g. in highlights.
     article_text = "\n\n".join(f"[ID: {p.id}] {p.text}" for p in request.paragraphs)
     article_domain = get_domain(request.url)
     total_words = _count_words(request.paragraphs)
@@ -222,6 +284,7 @@ async def process_article(request: AnalysisRequest) -> AnalysisResponse:
         trust_score,
     )
 
+    # Contradicted claims first, then the highlights of the metrics agent.
     highlights = [
         Highlight(
             paragraph_id=h.paragraph_id,
@@ -232,6 +295,7 @@ async def process_article(request: AnalysisRequest) -> AnalysisResponse:
         for h in [*verification.highlights, *judge.highlights]
     ]
 
+    # The summary agent sees only the computed scores and findings, not the article.
     lang_label = "Ukrainian" if request.language == "uk" else "English"
     claim_texts = (
         ", ".join(c.claim_text for c in verification.claims) if verification.claims else "None"

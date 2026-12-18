@@ -1,3 +1,8 @@
+/*
+ * Technology strip (Stack.tsx): a heading and a six-item row of muted
+ * (grayscale) technology names that brighten on hover.
+ */
+
 .stack {
   padding-block: clamp(56px, 7vw, 96px) clamp(24px, 4vw, 40px);
 }
@@ -54,6 +59,7 @@
   letter-spacing: 0.04em;
 }
 
+/* Responsive: 6 columns, then 3, then 2 */
 @media (max-width: 1000px) {
   .list {
     grid-template-columns: repeat(3, 1fr);

@@ -1,8 +1,12 @@
+/**
+ * Technology strip under the hero: the open-source tools Veritas is built on.
+ */
 import { Braces, FileCode2, Puzzle, Search, Sparkles, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Reveal } from './ui';
 import styles from './Stack.module.css';
 
+/** Technologies shown in the strip; `role` is the caption under each name. */
 const STACK: Array<{ name: string; role: string; Icon: LucideIcon }> = [
   { name: 'FastAPI', role: 'async backend', Icon: Zap },
   { name: 'Gemini', role: 'LLM agents', Icon: Sparkles },
@@ -12,6 +16,7 @@ const STACK: Array<{ name: string; role: string; Icon: LucideIcon }> = [
   { name: 'Chrome MV3', role: 'extension', Icon: Puzzle },
 ];
 
+/** Technology strip section. */
 export function Stack() {
   return (
     <section className={styles.stack} aria-labelledby="stack-title">

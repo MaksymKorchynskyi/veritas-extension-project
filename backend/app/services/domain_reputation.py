@@ -1,20 +1,27 @@
-"""LOCAL_DOMAINS_REPUTATION — локальна база репутацій відомих медіа-доменів.
+"""LOCAL_DOMAINS_REPUTATION: a curated reputation table of well-known news domains.
 
-Використовується модулем перехресної верифікації для швидкого визначення trust_index
-без зовнішніх запитів до пошукових систем.
+Cross-verification consults this table first, so a known domain gets its trust_index
+instantly, without querying a search engine. Trust values use the same 0.0-1.0 scale as
+the reputation agent (`REPUTATION_AGENT_PROMPT` in `app.services.cross_verification`).
 """
 
 from typing import TypedDict
 
 
 class DomainRecord(TypedDict):
-    """Запис про репутацію домену."""
+    """Reputation entry of a single domain.
+
+    Attributes:
+        trust_index: Trust in [0, 1], used as the BRS base rate for credibility.
+        summary: Short description of the outlet, in Ukrainian.
+    """
 
     trust_index: float
     summary: str
 
 
 LOCAL_DOMAINS_REPUTATION: dict[str, DomainRecord] = {
+    # Ukrainian media.
     "pravda.com.ua": {
         "trust_index": 0.9,
         "summary": "Надійне українське видання (Українська правда). Одне з найвпливовіших онлайн-медіа в Україні.",
@@ -83,6 +90,7 @@ LOCAL_DOMAINS_REPUTATION: dict[str, DomainRecord] = {
         "trust_index": 0.85,
         "summary": "Економічна правда. Якісне ділове видання, частина медіагрупи Української правди.",
     },
+    # International news agencies and English-language media.
     "reuters.com": {
         "trust_index": 0.95,
         "summary": "Провідне світове інформаційне агентство Reuters. Бездоганна репутація фактчекінгу.",
@@ -171,6 +179,7 @@ LOCAL_DOMAINS_REPUTATION: dict[str, DomainRecord] = {
         "trust_index": 0.85,
         "summary": "Time Magazine — культове американське видання з тривалою історією якісної журналістики.",
     },
+    # Fact-checking organizations.
     "snopes.com": {
         "trust_index": 0.9,
         "summary": "Snopes — одна з найстаріших фактчекінгових платформ у світі.",
@@ -191,6 +200,7 @@ LOCAL_DOMAINS_REPUTATION: dict[str, DomainRecord] = {
         "trust_index": 0.85,
         "summary": "StopFake — український проєкт з протидії дезінформації. Спеціалізується на викритті фейків.",
     },
+    # Major European newspapers.
     "lemonde.fr": {
         "trust_index": 0.9,
         "summary": "Le Monde — провідне французьке видання з високою репутацією та аналітичним підходом.",
@@ -207,6 +217,7 @@ LOCAL_DOMAINS_REPUTATION: dict[str, DomainRecord] = {
         "trust_index": 0.8,
         "summary": "Corriere della Sera — провідне італійське видання з великою історією та надійною репутацією.",
     },
+    # Russian state media, conspiracy and hyper-partisan sites (low trust).
     "rt.com": {
         "trust_index": 0.1,
         "summary": "RT (Russia Today) — російське державне медіа, визнане інструментом пропаганди у багатьох країнах.",
@@ -235,15 +246,20 @@ LOCAL_DOMAINS_REPUTATION: dict[str, DomainRecord] = {
 
 
 def find_local_reputation(domain: str) -> DomainRecord | None:
-    """Шукає домен у локальній базі, піднімаючись від піддомену до батьківського.
+    """Look up a domain in the local table, walking up from subdomains to parent domains.
 
-    Наприклад, `m.bbc.com` -> `bbc.com`. Префікс `www.` ігнорується.
+    For example, `m.bbc.com` resolves to the `bbc.com` entry. The lookup is
+    case-insensitive and ignores a `www.` prefix and leading or trailing dots.
+
+    Args:
+        domain: Host name to look up.
 
     Returns:
-        Запис репутації або None, якщо домен невідомий.
+        The reputation entry, or None if neither the domain nor a parent domain is known.
     """
     host = domain.lower().strip(".").removeprefix("www.")
 
+    # Try the full host first, then each parent domain; a bare TLD is never matched.
     labels = host.split(".")
     for start in range(len(labels) - 1):
         record = LOCAL_DOMAINS_REPUTATION.get(".".join(labels[start:]))

@@ -1,3 +1,10 @@
+/*
+ * Engineering highlights carousel (Highlights.tsx). The track is a native
+ * horizontal scroller with mandatory snapping, one full-width slide per stop,
+ * so touch, trackpad and keyboard scrolling work without JavaScript.
+ */
+
+/* Track and slides */
 .carousel {
   position: relative;
 }
@@ -5,8 +12,10 @@
 .track {
   display: flex;
   overflow-x: auto;
+  /* Horizontal swipes at either end must not trigger browser back/forward. */
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
+  /* Hide the scrollbar (Firefox, then WebKit/Blink); the arrows and counter replace it. */
   scrollbar-width: none;
 }
 .track::-webkit-scrollbar {
@@ -16,6 +25,7 @@
 .slide {
   flex: 0 0 100%;
   scroll-snap-align: start;
+  /* A fast swipe stops at the next slide instead of skipping past it. */
   scroll-snap-stop: always;
   display: grid;
   grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
@@ -23,10 +33,12 @@
   align-items: start;
   transition: opacity 0.5s var(--ease-out);
 }
+/* Slides other than the current one (see Highlights.tsx) fade back while scrolling. */
 .slide[aria-hidden='true'] {
   opacity: 0.25;
 }
 
+/* Slide visual: big figure on a tinted panel */
 .visual {
   position: relative;
   display: grid;
@@ -35,6 +47,7 @@
   border-radius: var(--r-lg);
   overflow: hidden;
 }
+/* Soft highlight plus faint horizontal ruling, drawn over the tone gradient. */
 .visual::before {
   content: '';
   position: absolute;
@@ -67,6 +80,7 @@
   color: var(--c-espresso-900);
 }
 
+/* Slide copy */
 .body {
   display: grid;
   gap: 16px;
@@ -90,6 +104,7 @@
   font-size: 0.95rem;
 }
 
+/* Controls: counter and arrows, bottom right of the carousel */
 .controls {
   position: absolute;
   right: 0;
@@ -127,6 +142,7 @@
   cursor: default;
 }
 
+/* Responsive: stack the visual above the copy */
 @media (max-width: 720px) {
   .slide {
     grid-template-columns: minmax(0, 1fr);

@@ -1,11 +1,18 @@
+/**
+ * Hero section: headline, calls to action and the animated browser demo
+ * standing on a vector landscape.
+ */
 import { useEffect, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { Landscape } from './Landscape';
 import { BrowserMock } from './BrowserMock';
 import styles from './Hero.module.css';
 
+/** Hero section with the page's only `<h1>`. */
 export function Hero() {
   // Start the scene (highlights, popup, score ring) once the page has hydrated.
+  // `ready` is false on the server and in the hydrating render, so both produce
+  // the same markup; the next animation frame flips it and starts the demo.
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const id = requestAnimationFrame(() => setReady(true));

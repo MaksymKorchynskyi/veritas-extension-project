@@ -1,3 +1,10 @@
+/*
+ * Hero section (Hero.tsx): headline and calls to action over a warm sky
+ * gradient, then the browser demo standing on the vector landscape.
+ *
+ * Stacking inside the hero (isolated): landscape, then the browser (1), then
+ * the bottom fade and the copy (2).
+ */
 .hero {
   position: relative;
   isolation: isolate;
@@ -17,6 +24,7 @@
   text-align: center;
 }
 
+/* The copy rises in on load, staggered: badge, subtitle (0.1s), buttons (0.18s). */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -50,6 +58,7 @@
     max-width: none;
   }
 }
+/* The forced line break only makes sense on wide screens. */
 @media (max-width: 719px) {
   .br {
     display: none;
@@ -88,12 +97,14 @@
   height: 72%;
 }
 
+/* The browser scene rises in after the copy. */
 .deviceWrap {
   position: relative;
   z-index: 1;
   animation: device 1.2s var(--ease-out) 0.25s both;
 }
 
+/* Melts the bottom of the scene into the page background. */
 .fade {
   position: absolute;
   inset: auto 0 0;
@@ -103,6 +114,7 @@
   pointer-events: none;
 }
 
+/* Entrance keyframes: only the `from` state is set, so they end at the element's own style. */
 @keyframes rise {
   from {
     opacity: 0;

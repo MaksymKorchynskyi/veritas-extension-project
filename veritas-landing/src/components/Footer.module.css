@@ -1,8 +1,14 @@
+/*
+ * Site footer (Footer.tsx): about block and link columns, the closing call to
+ * action with a collage of verdict cards, the bottom bar and the giant wordmark.
+ */
+
 .footer {
   padding-top: clamp(56px, 7vw, 96px);
   overflow: hidden;
 }
 
+/* About and link columns */
 .top {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
@@ -84,7 +90,7 @@
   text-underline-offset: 4px;
 }
 
-/* ---- Closing call to action ---- */
+/* Closing call to action */
 .cta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
@@ -111,6 +117,7 @@
   margin-top: 36px;
 }
 
+/* Collage: four tilted verdict cards fanned out from the center, stacked by z-index. */
 .collage > div {
   position: relative;
   aspect-ratio: 3 / 2;
@@ -193,7 +200,7 @@
   fill: var(--c-taupe);
 }
 
-/* ---- Bottom bar ---- */
+/* Bottom bar */
 .bottom {
   display: flex;
   flex-wrap: wrap;
@@ -211,7 +218,7 @@
   color: var(--c-espresso-900);
 }
 
-/* ---- Giant wordmark ---- */
+/* Giant wordmark */
 .wordmark {
   display: block;
   width: min(100% - 2 * var(--gutter), var(--container));
@@ -220,6 +227,8 @@
   overflow: visible;
   user-select: none;
 }
+/* Rendered at a fixed 300px: the SVG viewBox in Footer.tsx is cropped to the
+   glyphs' measured bounds at this size, then the SVG scales to the container. */
 .wordmarkText {
   font-family: var(--f-display);
   font-style: italic;
@@ -232,6 +241,7 @@
   fill: var(--c-amber);
 }
 
+/* Responsive */
 @media (max-width: 960px) {
   .top {
     grid-template-columns: repeat(3, minmax(0, 1fr));

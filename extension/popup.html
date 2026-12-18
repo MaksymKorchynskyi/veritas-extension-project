@@ -11,7 +11,7 @@
 <body>
   <div class="container">
 
-    
+    <!-- Header: wordmark, plus buttons for the parsed-text page and the settings. -->
     <header class="hero">
       <h1 class="brand">Veritas</h1>
       <p class="tagline" data-i18n="tagline">News Credibility Analyzer</p>
@@ -34,7 +34,12 @@
       </div>
     </header>
 
-    
+    <!--
+      Screens. Exactly one <section> is visible at a time; popup.js switches them with
+      showState() by toggling the .hidden class.
+    -->
+
+    <!-- Initial screen: nothing analyzed yet. -->
     <section class="state-initial" id="stateInitial">
       <div class="hero-score hero-score--empty">
         <span class="score-placeholder">?</span>
@@ -43,7 +48,7 @@
       <p class="hint" data-i18n="hint_click">Click to assess article credibility</p>
     </section>
 
-    
+    <!-- Analyzing screen: spinner, rotating status line and three progress dots. -->
     <section class="state-analyzing hidden" id="stateAnalyzing">
       <div class="hero-score hero-score--loading">
         <div class="spinner"></div>
@@ -57,9 +62,9 @@
       <button class="btn-secondary" id="resetBtn" style="margin-top: 15px;" data-i18n="cancel">Cancel</button>
     </section>
 
-    
+    <!-- Results screen: trust score, issue navigator and the detailed breakdown. -->
     <section class="state-results hidden" id="stateResults">
-      
+      <!-- Score ring: r="62" must match RING_CIRCUMFERENCE in popup.js. -->
       <div class="hero-score-wrapper" id="heroScoreWrapper">
         <svg class="score-ring" viewBox="0 0 140 140" width="140" height="140">
           <circle class="score-ring__track" cx="70" cy="70" r="62" fill="none" stroke-width="6"/>
@@ -75,7 +80,7 @@
       
       <button class="btn-link" id="toggleDetails" data-i18n="view_breakdown">View Detailed Breakdown</button>
 
-      
+      <!-- Highlight navigator: issue counts per severity; jumps to them on the page. -->
       <div class="highlight-navigator hidden" id="highlightNavigator">
         <p class="navigator-title" data-i18n="found_issues">Found Issues</p>
         <div class="highlight-badges">
@@ -95,9 +100,9 @@
         </div>
       </div>
 
-      
+      <!-- Details panel, collapsed until the user expands it. -->
       <div class="details-panel hidden" id="detailsPanel">
-        
+        <!-- Radar chart, drawn by drawRadarChart() in popup.js. -->
         <div class="radar-chart-container" id="radarChartContainer">
           
         </div>
@@ -127,7 +132,7 @@
       <button class="btn-secondary" id="reanalyzeBtn" data-i18n="analyze_again">Analyze Again</button>
     </section>
 
-    
+    <!-- Error screen. -->
     <section class="state-error hidden" id="stateError">
       <div class="hero-score hero-score--error">
         <span class="error-icon">!</span>
@@ -136,7 +141,7 @@
       <button class="btn-secondary" id="retryBtn" data-i18n="try_again">Try Again</button>
     </section>
 
-    
+    <!-- Settings screen; values are stored in chrome.storage.local. -->
     <section class="state-settings hidden" id="stateSettings">
       <h2 data-i18n="settings_title" style="margin-bottom: 20px; text-align: center;">Settings</h2>
       
@@ -159,7 +164,7 @@
       <button class="btn-secondary" id="backToAnalysisBtn" data-i18n="back_to_analysis">Back to Analysis</button>
     </section>
 
-    
+    <!-- Backend connection indicator (GET /health). -->
     <footer class="footer">
       <div class="connection-indicator">
         <span class="dot-status" id="connectionDot"></span>
@@ -168,6 +173,7 @@
     </footer>
 
   </div>
+  <!-- config.js defines VERITAS_API_BASE_URL and must load before popup.js. -->
   <script src="config.js"></script>
   <script src="popup.js"></script>
 </body>

@@ -1,3 +1,10 @@
+"""Tests for claim cross-verification, the DuckDuckGo wrapper and domain reputation checks.
+
+External effects are stubbed: the query/cross-reference agents via `run_agent`, the search
+via `DDGS` or `search_duckduckgo`. AI is disabled by `conftest` unless a test patches
+`ai_available`.
+"""
+
 import time
 from typing import Any, ClassVar
 
@@ -22,6 +29,7 @@ SNIPPETS: list[Snippet] = [
 
 
 def _claim(paragraph_id: int = 1) -> VerifiableClaim:
+    """Build a claim whose text is derived from its paragraph ID."""
     return VerifiableClaim(paragraph_id=paragraph_id, claim_text=f"claim {paragraph_id}")
 
 
@@ -32,6 +40,15 @@ def _stub_pipeline_steps(
     snippets: list[Snippet] | None = None,
     verdict: CrossReferenceResult | None = None,
 ) -> None:
+    """Stub the three steps of `process_single_claim`: query, search and verdict.
+
+    Args:
+        monkeypatch: Pytest fixture used to patch `app.services.cross_verification`.
+        query: Search query returned by the query agent; empty simulates a failure.
+        snippets: Search results; `None` selects `SNIPPETS`.
+        verdict: Verdict returned by the cross-reference agent.
+    """
+
     async def run_query_agent(_: str) -> str:
         return query
 
@@ -62,6 +79,7 @@ async def test_single_claim_without_verdict_is_unverified(monkeypatch: pytest.Mo
 
 
 async def test_confirmed_claim_keeps_evidence_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first search result's URL is reported as evidence."""
     verdict = CrossReferenceResult(status="CONFIRMED", reason="matches")
     _stub_pipeline_steps(monkeypatch, verdict=verdict)
     assert await cv.process_single_claim(_claim()) == ("CONFIRMED", None, "https://first.example/a")
@@ -82,6 +100,7 @@ async def test_contradicted_claim_produces_risk_highlight(monkeypatch: pytest.Mo
 
 
 async def test_unverified_verdict_drops_evidence_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An UNVERIFIED verdict carries no evidence URL even though snippets were found."""
     verdict = CrossReferenceResult(status="UNVERIFIED", reason="irrelevant")
     _stub_pipeline_steps(monkeypatch, verdict=verdict)
     assert await cv.process_single_claim(_claim()) == ("UNVERIFIED", None, None)
@@ -94,6 +113,7 @@ async def test_verify_claims_with_no_claims() -> None:
 async def test_verify_claims_aggregates_statuses_and_limits_to_five(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Only the first `MAX_CLAIMS_TO_VERIFY` claims are checked; counts and details match."""
     seen: list[int] = []
     statuses = {0: "CONFIRMED", 1: "CONTRADICTED", 2: "UNVERIFIED"}
 
@@ -121,7 +141,12 @@ async def test_verify_claims_aggregates_statuses_and_limits_to_five(
 
 
 class FakeDDGS:
-    """Stands in for ddgs.DDGS."""
+    """Stands in for `ddgs.DDGS`.
+
+    Configured through class attributes because the code under test instantiates the class
+    itself: `results` is returned by `text()`, `error` (if set) is raised instead, and
+    `timeouts` records the HTTP timeout passed to each instance.
+    """
 
     results: ClassVar[list[dict[str, str]]] = []
     error: Exception | None = None
@@ -138,6 +163,7 @@ class FakeDDGS:
 
 
 def test_duckduckgo_results_are_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Results without a body are dropped, extra keys removed and a missing href defaults to ""."""
     monkeypatch.setattr(cv, "DDGS", FakeDDGS)
     FakeDDGS.error = None
     FakeDDGS.results = [
@@ -166,6 +192,7 @@ async def test_search_skips_empty_query() -> None:
 
 
 def _slow_search(_: str) -> list[Snippet]:
+    """Blocking search that outlives the patched `SEARCH_TIMEOUT_S`."""
     time.sleep(0.2)
     return SNIPPETS
 
@@ -182,7 +209,7 @@ async def test_search_returns_results(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class AgentRecorder:
-    """Replaces run_agent and records the prompts it received."""
+    """Replaces `run_agent`, returns a fixed result and records the prompts it received."""
 
     def __init__(self, result: Any) -> None:
         self.result = result
@@ -207,6 +234,7 @@ async def test_query_agent_returns_query_or_empty_string(monkeypatch: pytest.Mon
 
 
 async def test_cross_agent_needs_ai_and_snippets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The agent is skipped without AI or snippets; otherwise snippets are listed in the prompt."""
     recorder = AgentRecorder(CrossReferenceResult(status="CONFIRMED", reason="r"))
     monkeypatch.setattr(cv, "run_agent", recorder)
     assert await cv.run_cross_agent("claim", SNIPPETS) is None  # AI is disabled by conftest
@@ -256,6 +284,7 @@ async def test_reputation_without_search_results_is_neutral(
 async def test_reputation_prompt_contains_snippet_text_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Only snippet bodies reach the prompt; result URLs are left out."""
     monkeypatch.setattr(cv, "ai_available", lambda: True)
     recorder = AgentRecorder(DomainReputationResult(trust_index=0.2, background_summary="doubtful"))
     monkeypatch.setattr(cv, "run_agent", recorder)

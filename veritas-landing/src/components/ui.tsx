@@ -1,18 +1,27 @@
+/**
+ * Shared UI building blocks: scroll reveal, section headings, the logo, icons
+ * and the score widgets (ring, meter, verdict badge) used across the page.
+ */
 import type { CSSProperties, ReactNode } from 'react';
 import { cx, useInView } from '../lib/hooks';
 import { scoreTone } from '../lib/scoring';
 import styles from './ui.module.css';
 
-/* ------------------------------------------------------------------ */
-
 interface RevealProps {
   children: ReactNode;
+  /** Extra classes for the wrapper `<div>`. */
   className?: string;
   /** Delay in ms, for staggering siblings. */
   delay?: number;
 }
 
-/** Fades and lifts its children in once they scroll into view. */
+/**
+ * Fades and lifts its children in once they scroll into view.
+ *
+ * The transition lives in the `.reveal` utility (styles/global.css), which
+ * also disables it for `prefers-reduced-motion`; the `<noscript>` rule in
+ * index.html shows everything when JavaScript is off.
+ */
 export function Reveal({ children, className, delay = 0 }: RevealProps) {
   const [ref, inView] = useInView<HTMLDivElement>();
   return (
@@ -22,16 +31,20 @@ export function Reveal({ children, className, delay = 0 }: RevealProps) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-
 interface SectionHeadProps {
+  /** Id of the `<h2>`; the enclosing `<section>` points `aria-labelledby` at it. */
   id: string;
+  /** Short uppercase label above the title. */
   eyebrow: string;
+  /** Section title; may contain line breaks. */
   title: ReactNode;
+  /** Optional intro paragraph under the title. */
   lead?: ReactNode;
+  /** Text alignment of the block. Defaults to `'center'`. */
   align?: 'center' | 'start';
 }
 
+/** Standard section heading (eyebrow, `<h2>` and optional lead), revealed on scroll. */
 export function SectionHead({ id, eyebrow, title, lead, align = 'center' }: SectionHeadProps) {
   return (
     <Reveal className={cx('section-head', align === 'start' && 'section-head--start')}>
@@ -44,9 +57,10 @@ export function SectionHead({ id, eyebrow, title, lead, align = 'center' }: Sect
   );
 }
 
-/* ------------------------------------------------------------------ */
-
-/** Veritas mark: a "V" drawn as a check, with an amber point of evidence. */
+/**
+ * Veritas mark: a "V" drawn as a check, with an amber point of evidence.
+ * Decorative (hidden from assistive tech); `size` is its width and height in px.
+ */
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
@@ -58,6 +72,10 @@ export function LogoMark({ size = 36, className }: { size?: number; className?: 
   );
 }
 
+/**
+ * Logo mark with the "Veritas" wordmark, used in the header and the footer.
+ * The wordmark is real text, so it also serves as the logo's text alternative.
+ */
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cx(styles.logo, className)}>
@@ -67,6 +85,7 @@ export function Logo({ className }: { className?: string }) {
   );
 }
 
+/** GitHub mark as an inline SVG; decorative, and inherits `currentColor`. */
 export function GithubIcon({ size = 18 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -75,12 +94,14 @@ export function GithubIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-
 interface ScoreRingProps {
+  /** Score, 0..100; also selects the tone color. */
   value: number;
+  /** Outer width and height in px. */
   size?: number;
+  /** Ring thickness in px. */
   stroke?: number;
+  /** Caption under the number (shown from 96 px up) and the accessible label. */
   label?: string;
   /** When false the ring is drawn empty; flipping it to true animates the fill. */
   active?: boolean;
@@ -89,6 +110,15 @@ interface ScoreRingProps {
   inverse?: boolean;
 }
 
+/**
+ * Circular score gauge.
+ *
+ * The arc is a circle stroke with `stroke-dasharray` equal to the circumference;
+ * `stroke-dashoffset` hides the unfilled part, and the circle is rotated by -90°
+ * so the arc starts at 12 o'clock. Changing the offset animates the fill (see
+ * ui.module.css). Assistive tech gets one image with a text label; the visible
+ * number is hidden so it is not announced twice.
+ */
 export function ScoreRing({ value, size = 140, stroke = 8, label = 'Trust Score', active = true, className, inverse }: ScoreRingProps) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -124,15 +154,19 @@ export function ScoreRing({ value, size = 140, stroke = 8, label = 'Trust Score'
   );
 }
 
-/* ------------------------------------------------------------------ */
-
 interface MeterProps {
+  /** Criterion name. */
   label: string;
+  /** Score, 0..100; sets the bar length and tone. */
   value: number;
+  /** When false the bar is empty; flipping it to true animates the fill. */
   active?: boolean;
 }
 
-/** One criterion row: name, value and a tone-coloured bar. */
+/**
+ * One criterion row: name, value and a tone-colored bar. The bar is scaled with
+ * `transform: scaleX()`, so the fill animates without triggering layout.
+ */
 export function Meter({ label, value, active = true }: MeterProps) {
   const tone = scoreTone(value);
   return (
@@ -146,8 +180,10 @@ export function Meter({ label, value, active = true }: MeterProps) {
   );
 }
 
+/** Cross-verification outcome of a claim (the backend's CONFIRMED / CONTRADICTED / UNVERIFIED). */
 export type Verdict = 'confirmed' | 'contradicted' | 'unverified';
 
+/** Colored pill that shows a claim's verdict. */
 export function VerdictBadge({ verdict }: { verdict: Verdict }) {
   return <span className={cx(styles.verdict, styles[verdict])}>{verdict}</span>;
 }

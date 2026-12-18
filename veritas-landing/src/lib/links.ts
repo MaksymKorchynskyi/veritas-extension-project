@@ -1,7 +1,17 @@
-export const SITE_URL = 'https://maksymkorchynskyi.github.io/veritas-extension-project/';
+/**
+ * External URLs and in-page navigation shared by the landing page components.
+ *
+ * Repository file links use `blob/HEAD/...` so they always resolve to the
+ * default branch, whatever it is called.
+ */
 
+/** GitHub repository; the base of every link below. */
 const REPO = 'https://github.com/MaksymKorchynskyi/veritas-extension-project';
 
+/**
+ * Deep links into the repository. The `#...` fragments are README section
+ * anchors, so they must follow the README headings if those are renamed.
+ */
 export const LINKS = {
   repo: REPO,
   readme: `${REPO}#readme`,
@@ -17,9 +27,13 @@ export const LINKS = {
   scoringSource: `${REPO}/blob/HEAD/backend/app/services/scoring.py`,
 } as const;
 
+/** Shell command shown, and copied, in the quick start and the footer. */
 export const CLONE_COMMAND = `git clone ${REPO}.git`;
 
-/** In-page anchors, shared by the header and the footer. */
+/**
+ * In-page anchors, shared by the header and the footer. Each `href` must match
+ * the `id` of a section component (Features, HowItWorks, Scoring, Steps).
+ */
 export const NAV = [
   { href: '#features', label: 'Features' },
   { href: '#how-it-works', label: 'How it works' },

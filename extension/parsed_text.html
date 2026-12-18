@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!--
+  VERITAS article reader: an extension page opened from the popup, with three tabs
+  (reader, test dashboard, write & analyze). All behavior lives in parsed_text.js.
+-->
 <html lang="uk">
 <head>
   <meta charset="UTF-8">
@@ -8,6 +12,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500;1,700&family=Tenor+Sans&display=swap" rel="stylesheet">
   <style>
+    /*
+     * Styles of the reader page. The page is self-contained: it does not load the popup
+     * stylesheet (styles.css) and defines its own tokens below. Many classes target markup
+     * that parsed_text.js generates at runtime.
+     */
+
+    /* Design tokens */
     :root {
       --bg: #F5F0EA;
       --bg-deep: #EDE6DC;
@@ -34,6 +45,8 @@
       --shadow-lg: 0 8px 32px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
       --radius: 16px;
     }
+
+    /* Base */
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       background: var(--bg);
@@ -43,10 +56,11 @@
       -moz-osx-font-smoothing: grayscale;
     }
 
-    
+    /* Page shell */
+    /* Full-height flex column, so the footer (margin-top: auto) stays at the bottom. */
     .page { max-width: 1200px; margin: 0 auto; padding: 0 32px; min-height: 100vh; display: flex; flex-direction: column; }
 
-    
+    /* Header: brand, tab buttons, language selector, back link */
     .header {
       padding: 40px 0 20px;
       display: flex;
@@ -78,7 +92,7 @@
       gap: 12px;
     }
 
-    /* Navigation Buttons Style */
+    /* Icon-only tab buttons. */
     .tabs { display: flex; gap: 8px; margin: 0; border: none; }
     .tab-btn {
       width: 40px;
@@ -139,12 +153,13 @@
     }
     .btn-back:hover { border-color: var(--accent); color: var(--text); background: rgba(93,64,55,0.06); transform: translateY(-1px); }
 
+    /* Only the active tab panel is displayed. */
     .tab-content { display: none; padding: 32px 0; flex: 1; }
     .tab-content.active { display: block; }
 
-    
+    /* Reader tab */
 
-    
+    /* Article title and source link. */
     .article-header {
       margin-bottom: 32px;
       padding-bottom: 28px;
@@ -185,7 +200,7 @@
       letter-spacing: -0.5px;
     }
 
-    
+    /* Article column plus a 340px sidebar; below 900px the sidebar moves above the article. */
     .content-layout {
       display: grid;
       grid-template-columns: 1fr 340px;
@@ -197,7 +212,7 @@
       .analysis-sidebar { order: -1; }
     }
 
-    
+    /* Article card. */
     .article-body {
       background: var(--card-solid);
       border: 1px solid var(--border-light);
@@ -206,7 +221,7 @@
       box-shadow: var(--shadow-md);
     }
 
-    
+    /* Drop cap on the first paragraph. */
     .para:first-child .para-text::first-letter {
       font-family: var(--font-display);
       font-weight: 800;
@@ -218,6 +233,7 @@
       color: var(--accent);
     }
 
+    /* Paragraph rows; the left border is colored when the paragraph is flagged. */
     .para {
       margin-bottom: 6px;
       padding: 12px 18px;
@@ -227,6 +243,7 @@
       position: relative;
     }
     .para:hover { background: rgba(93,64,55,0.03); }
+    /* The paragraph number hangs in the left gutter, outside the row. */
     .para-id {
       position: absolute;
       left: -6px;
@@ -245,7 +262,7 @@
       color: var(--text-body);
     }
 
-    
+    /* Flagged paragraphs, styled by highlight severity. */
     .para.hl-warning {
       border-left-color: var(--yellow);
       background: var(--yellow-bg);
@@ -256,6 +273,7 @@
     }
     .para.hl-warning:hover, .para.hl-risk:hover { opacity: 0.9; }
 
+    /* Severity badge; clicking it toggles the reason tooltip below it. */
     .hl-badge {
       display: inline-flex;
       align-items: center;
@@ -308,7 +326,8 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    
+    /* Analysis sidebar (reader and write tabs) */
+    /* Sticky, so the scores stay in view while the article scrolls. */
     .analysis-sidebar {
       position: sticky;
       top: 24px;
@@ -322,6 +341,7 @@
       margin-bottom: 16px;
     }
 
+    /* Trust score; the score-* modifiers use the popup's bands (>= 70, >= 40, below). */
     .trust-score-hero {
       text-align: center;
       padding: 28px 20px;
@@ -351,6 +371,7 @@
       color: var(--text-muted);
     }
 
+    /* Criteria rows: name, score bar and value. */
     .criteria-list { list-style: none; }
     .criteria-item {
       display: flex;
@@ -402,7 +423,7 @@
       color: var(--text-sec);
     }
 
-    
+    /* Flagged-paragraph list; clicking an item scrolls to its paragraph. */
     .hl-summary-list { list-style: none; }
     .hl-summary-item {
       display: flex;
@@ -441,7 +462,7 @@
       padding: 16px 0;
     }
 
-    
+    /* Text statistics below the article. */
     .stats-footer {
       display: flex;
       gap: 12px;
@@ -473,7 +494,7 @@
       margin-top: 2px;
     }
 
-    
+    /* Plain-text fallback, used when no paragraph list is stored. */
     .raw-text {
       white-space: pre-wrap;
       font-family: var(--font-body);
@@ -483,7 +504,7 @@
       padding: 20px;
     }
 
-    
+    /* Error card and loading placeholders. */
     .error-box {
       background: rgba(141,45,36,0.05);
       border: 1px solid rgba(141,45,36,0.15);
@@ -503,7 +524,7 @@
       color: var(--text-muted);
     }
 
-    
+    /* Test dashboard tab */
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; }
 
     .dash-controls { display: flex; gap: 12px; margin-bottom: 20px; align-items: center; flex-wrap: wrap; }
@@ -522,6 +543,7 @@
     .progress-fill { height: 100%; background: var(--green); border-radius: 4px; transition: width 0.3s; width: 0%; }
     .progress-text { font-family: var(--font-ui); font-size: 0.7rem; color: var(--text-sec); margin-top: 4px; text-align: center; }
 
+    /* Benchmark row: ID | title and metadata | result. State modifiers color the border. */
     .test-article {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px;
       margin-bottom: 10px; display: grid; grid-template-columns: 50px 1fr 160px; gap: 14px; align-items: center;
@@ -546,11 +568,13 @@
     .color-red { color: var(--red); }
     .color-yellow { color: var(--yellow); }
 
+    /* Category headers between the benchmark rows. */
     .cat-header { display: flex; align-items: center; gap: 10px; margin: 20px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
     .cat-badge { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.8rem; color: #fff; font-family: var(--font-ui); }
     .cat-header h3 { font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600; }
     .cat-desc { margin-left: auto; font-family: var(--font-ui); font-size: 0.7rem; color: var(--text-sec); }
 
+    /* Dataset switch (ISOT / coursework). */
     .btn-dataset {
       padding: 6px 14px;
       border: 1px solid var(--border);
@@ -563,18 +587,20 @@
       cursor: pointer;
       transition: all 0.2s;
     }
-    .btn-dataset:hover { background: var(--bg-sec); }
+    .btn-dataset:hover { background: var(--bg-deep); }
     .btn-dataset.active {
       background: var(--text);
       color: var(--bg);
       border-color: var(--text);
     }
 
+    /* Summary cards of the last run. */
     .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
     .summary-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; text-align: center; }
     .summary-val { font-family: var(--font-ui); font-weight: 800; font-size: 1.6rem; }
     .summary-lbl { font-family: var(--font-ui); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-sec); margin-top: 2px; }
 
+    /* Footer */
     .footer {
       text-align: center;
       padding: 24px;
@@ -587,7 +613,7 @@
       margin-top: auto;
     }
 
-    
+    /* Write & analyze tab */
     .write-form { max-width: 800px; margin: 0 auto; }
     .form-group { margin-bottom: 20px; }
     .form-label {
@@ -659,6 +685,7 @@
     .btn-analyze:hover { background: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
     .btn-analyze:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
 
+    /* Results: article preview and sidebar, laid out like the reader. */
     .write-results { margin-top: 32px; display: none; }
     .write-results.visible { display: block; }
 
@@ -690,6 +717,7 @@
       border-bottom: 1px solid var(--border-light);
     }
 
+    /* Spinner shown while the request is in flight. */
     .write-loading {
       text-align: center;
       padding: 48px 20px;
@@ -708,7 +736,9 @@
       font-size: 0.9rem;
       color: var(--text-sec);
     }
-    
+
+    /* Expandable BRS formula panels */
+    /* Criteria rows double as toggles for their formula panel (see renderAnalysisSidebar()). */
     .criteria-item { cursor: pointer; position: relative; }
     .criteria-item:hover { background: rgba(93,64,55,0.04); margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: 8px; }
     .criteria-expand-icon {
@@ -760,75 +790,7 @@
     }
     .formula-result .result-val { font-weight: 800; color: var(--text); }
 
-    
-    .claims-list { list-style: none; }
-    .claim-item {
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border-light);
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-    }
-    .claim-item:last-child { border-bottom: none; }
-    .claim-status {
-      flex-shrink: 0;
-      font-family: var(--font-ui);
-      font-size: 0.6rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      padding: 3px 8px;
-      border-radius: 6px;
-      margin-top: 2px;
-    }
-    .claim-status.confirmed { background: var(--green-bg); color: var(--green); border: 1px solid rgba(46,125,50,0.2); }
-    .claim-status.contradicted { background: var(--red-bg); color: var(--red); border: 1px solid rgba(141,45,36,0.2); }
-    .claim-status.unverified { background: rgba(184,134,11,0.08); color: var(--yellow); border: 1px solid rgba(184,134,11,0.2); }
-    .claim-text {
-      font-family: var(--font-ui);
-      font-size: 0.75rem;
-      line-height: 1.5;
-      color: var(--text-sec);
-    }
-    .claim-para-id {
-      font-weight: 700;
-      color: var(--text-body);
-      display: block;
-      font-size: 0.65rem;
-      margin-bottom: 2px;
-    }
-
-    .inputs-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .input-chip {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 10px 8px;
-      background: var(--bg-deep);
-      border: 1px solid var(--border-light);
-      border-radius: 8px;
-    }
-    .input-chip-val {
-      font-family: var(--font-ui);
-      font-weight: 800;
-      font-size: 1.1rem;
-      color: var(--text);
-    }
-    .input-chip-lbl {
-      font-family: var(--font-ui);
-      font-size: 0.55rem;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: var(--text-muted);
-      margin-top: 2px;
-      text-align: center;
-    }
-
-    
+    /* Analytics dashboard (below the reader) */
     .analytics-dashboard {
       display: none;
       margin-top: 48px;
@@ -856,7 +818,7 @@
       letter-spacing: 2px;
     }
 
-    
+    /* Formula cards, one per criterion. */
     .formulas-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -924,7 +886,7 @@
     }
     .formula-card .formula-card-result .result-val { font-weight: 800; }
 
-    
+    /* Extracted evidence: citations and manipulative phrases. */
     .evidence-section {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -981,7 +943,6 @@
       margin-top: 1px;
     }
     .evidence-icon.citation { background: var(--green-bg); color: var(--green); border: 1px solid rgba(46,125,50,0.2); }
-    .evidence-icon.emotional { background: var(--red-bg); color: var(--red); border: 1px solid rgba(141,45,36,0.2); }
     .evidence-text {
       font-family: var(--font-ui);
       font-size: 0.78rem;
@@ -1012,7 +973,7 @@
       padding: 12px 0;
     }
 
-    
+    /* Cross-verification verdicts of the extracted claims. */
     .cv-section {
       background: var(--card-solid);
       border: 1px solid var(--border-light);
@@ -1057,7 +1018,7 @@
       margin-bottom: 2px;
     }
 
-    
+    /* Strip with the raw scoring inputs. */
     .scoring-strip {
       display: flex;
       gap: 12px;
@@ -1089,16 +1050,16 @@
       color: var(--text-muted);
       margin-top: 2px;
     }
-    
-    
+
+    /* Detail panel of a benchmark row (test dashboard). */
     .test-detail-panel {
-      background: var(--bg-sec);
+      background: var(--bg-deep);
       border-top: 1px solid var(--border);
       padding: 16px;
       font-size: 0.85rem;
     }
     .test-article.expanded {
-      background: var(--bg-sec);
+      background: var(--bg-deep);
     }
     .td-grid {
       display: grid;
@@ -1107,7 +1068,7 @@
     }
     .td-col h4 {
       margin-bottom: 8px;
-      color: var(--text-pri);
+      color: var(--text);
       font-weight: 500;
     }
     .td-list {
@@ -1119,6 +1080,8 @@
       margin-bottom: 4px;
       color: var(--text-sec);
     }
+
+    /* Evidence link of a cross-verified claim. */
     .cv-link {
       display: inline-flex;
       align-items: center;
@@ -1154,8 +1117,7 @@
 </head>
 <body>
 <div class="page">
-
-  
+  <!-- Header: brand, tab buttons, language selector and the link back to the article. -->
   <div class="header">
     <div class="brand-group">
       <div class="brand">Veritas</div>
@@ -1186,10 +1148,9 @@
     </div>
   </div>
 
-  
+  <!-- Reader tab -->
   <div class="tab-content active" id="tab-parsed">
-
-    
+    <!-- Title and source link, filled in by parsed_text.js. -->
     <div class="article-header" id="pt-header">
       <a class="article-source-link" id="pt-url" href="#" target="_blank">
         <span class="link-icon">🔗</span>
@@ -1198,7 +1159,7 @@
       <h1 class="article-title loading-title pulse" id="pt-title">Loading article…</h1>
     </div>
 
-    
+    <!-- Article and sidebar; hidden until the data is loaded. -->
     <div class="content-layout" id="pt-layout" style="display:none;">
 
       
@@ -1215,7 +1176,7 @@
         </div>
       </div>
 
-      
+      <!-- Filled by renderAnalysisSidebar() with the "sb" ID prefix. -->
       <div class="analysis-sidebar" id="pt-sidebar">
 
         
@@ -1239,7 +1200,7 @@
           <ul class="hl-summary-list" id="sb-highlights"></ul>
         </div>
 
-        
+        <!-- Optional ML metrics; hidden when the backend sends none. -->
         <div class="sidebar-card" id="sb-ml-card">
           <p class="sidebar-title" data-i18n="ai_metrics">ШІ Метрики</p>
           <ul class="criteria-list" id="sb-ml-metrics"></ul>
@@ -1254,15 +1215,15 @@
       </div>
     </div>
 
-    
+    <!-- Rendered by renderAnalyticsDashboard(). -->
     <div class="analytics-dashboard" id="pt-analytics"></div>
 
-    
+    <!-- Shown instead of the reader when there is no data to display. -->
     <div id="pt-error-container"></div>
 
   </div>
 
-  
+  <!-- Test dashboard tab -->
   <div class="tab-content" id="tab-tests">
 
     <div class="dash-controls">
@@ -1278,7 +1239,7 @@
       <button class="btn-export" id="exportBtn" data-i18n="export_csv">💾 Export CSV</button>
     </div>
 
-    
+    <!-- Summary of the last run. -->
     <div id="summarySection" style="display:none">
       <div class="summary-grid">
         <div class="summary-item"><span class="summary-val color-green" id="sumAccuracy">—</span><span class="summary-lbl" data-i18n="accuracy">Accuracy</span></div>
@@ -1288,10 +1249,11 @@
       </div>
     </div>
 
+    <!-- Benchmark rows, rendered by renderArticles(). -->
     <div id="testArticlesContainer"></div>
   </div>
 
-  
+  <!-- Write & analyze tab -->
   <div class="tab-content" id="tab-write">
     <div class="write-form">
 
@@ -1325,13 +1287,13 @@ https://source2.com" data-i18n-placeholder="write_refs_placeholder"></textarea>
 
     </div>
 
-    
+    <!-- Shown while the request is in flight. -->
     <div class="write-loading" id="writeLoading" style="display:none;">
       <div class="spinner-lg"></div>
       <p class="write-loading-text" data-i18n="write_analyzing">Analyzing your article...</p>
     </div>
 
-    
+    <!-- Article preview and sidebar, rendered by renderWriteResults(). -->
     <div class="write-results" id="writeResults">
       <div class="write-result-layout">
         
@@ -1352,6 +1314,7 @@ https://source2.com" data-i18n-placeholder="write_refs_placeholder"></textarea>
   <div class="footer">Veritas</div>
 </div>
 
+<!-- Order matters: parsed_text.js reads globals defined by the first two scripts. -->
 <script src="config.js"></script>
 <script src="coursework_articles.js"></script>
 <script src="parsed_text.js"></script>

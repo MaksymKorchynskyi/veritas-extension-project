@@ -1,3 +1,9 @@
+/*
+ * Styles of the shared UI building blocks in ui.tsx: logo, score ring,
+ * criterion meter and verdict badge. Tone colors come from the `.tone-*`
+ * helpers in styles/global.css, which set --tone.
+ */
+
 /* Logo */
 .logo {
   display: inline-flex;
@@ -33,6 +39,7 @@
   fill: none;
   stroke: var(--tone);
   stroke-linecap: round;
+  /* Animates the fill when ScoreRing's `active` prop flips (dashoffset changes). */
   transition: stroke-dashoffset 1.6s var(--ease-out) 0.15s;
 }
 .ringValue {
@@ -88,11 +95,12 @@
   height: 100%;
   border-radius: inherit;
   background: var(--tone);
+  /* The bar grows from the left via scaleX(), set inline by Meter. */
   transform-origin: left;
   transition: transform 1.4s var(--ease-out) 0.25s;
 }
 
-/* Verdict badge */
+/* Verdict badge: one modifier class per verdict (see VerdictBadge) */
 .verdict {
   display: inline-block;
   padding: 3px 8px;

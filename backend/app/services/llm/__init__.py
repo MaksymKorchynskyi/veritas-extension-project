@@ -1,1 +1,1 @@
-"""LLM-агенти на базі Gemini."""
+"""Gemini-backed LLM agents that return schema-validated structured output."""

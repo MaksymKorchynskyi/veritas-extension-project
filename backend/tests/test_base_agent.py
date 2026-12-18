@@ -1,3 +1,9 @@
+"""Tests for `run_agent`: model fallback, retry policy, timeouts and configuration.
+
+The instructor client is replaced by `FakeCompletions` and `asyncio.sleep` by a recorder,
+so retry delays are asserted without actually waiting.
+"""
+
 import asyncio
 from types import SimpleNamespace
 from typing import Any
@@ -9,11 +15,18 @@ from app.services.llm import base_agent
 
 
 class Answer(BaseModel):
+    """Minimal structured-output schema used as the agent's response model."""
+
     value: str
 
 
 class FakeCompletions:
-    """Plays back a scripted list of outcomes: an exception, "hang", or a response object."""
+    """Stand-in for `client.chat.completions` that plays back scripted outcomes.
+
+    Each call consumes the next outcome: an exception is raised, the string `"hang"` blocks
+    forever (to trigger the timeout), and anything else is returned as the response. The
+    requested model names and generation configs are recorded for assertions.
+    """
 
     def __init__(self, outcomes: list[Any]) -> None:
         self.outcomes = list(outcomes)
@@ -33,6 +46,7 @@ class FakeCompletions:
 
 @pytest.fixture
 def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Replace the retry back-off sleep with a no-op and return the delays it was given."""
     recorded: list[float] = []
 
     async def fake_sleep(delay: float) -> None:
@@ -43,6 +57,7 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, outcomes: list[Any]) -> FakeCompletions:
+    """Make `get_client` return a fake client backed by `outcomes`."""
     completions = FakeCompletions(outcomes)
     client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
     monkeypatch.setattr(base_agent, "get_client", lambda: client)
@@ -64,6 +79,7 @@ async def test_returns_first_successful_response(monkeypatch: pytest.MonkeyPatch
 async def test_retries_alternate_models_with_growing_delay(
     monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
 ) -> None:
+    """Attempts alternate primary/fallback models; the default delay grows 2 s, 4 s, ..."""
     completions = _install(monkeypatch, [RuntimeError("a"), RuntimeError("b"), Answer(value="ok")])
     assert await base_agent.run_agent("p", "s", Answer) == Answer(value="ok")
     assert completions.models == [
@@ -84,6 +100,7 @@ async def test_gives_up_after_max_retries(
 
 
 async def test_custom_retry_policy(monkeypatch: pytest.MonkeyPatch, sleeps: list[float]) -> None:
+    """`max_retries` and a fixed `retry_delay` override the defaults."""
     completions = _install(monkeypatch, [RuntimeError("x"), RuntimeError("y")])
     result = await base_agent.run_agent("p", "s", Answer, max_retries=2, retry_delay=1.0)
     assert result is None
@@ -93,7 +110,7 @@ async def test_custom_retry_policy(monkeypatch: pytest.MonkeyPatch, sleeps: list
 
 async def test_custom_generation_config_is_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
     completions = _install(monkeypatch, [Answer(value="ok")])
-    config = object()
+    config = object()  # sentinel: only its identity matters
     await base_agent.run_agent("p", "s", Answer, generation_config=config)  # type: ignore[arg-type]
     assert completions.configs == [config]
 
@@ -111,6 +128,7 @@ async def test_default_generation_config_values() -> None:
 async def test_hanging_call_times_out_and_is_retried(
     monkeypatch: pytest.MonkeyPatch, sleeps: list[float]
 ) -> None:
+    """A call exceeding `LLM_CALL_TIMEOUT_S` counts as a failed attempt and is retried."""
     monkeypatch.setattr(base_agent, "LLM_CALL_TIMEOUT_S", 0.01)
     completions = _install(monkeypatch, ["hang", Answer(value="recovered")])
     assert await base_agent.run_agent("p", "s", Answer) == Answer(value="recovered")

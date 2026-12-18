@@ -1,4 +1,38 @@
+/**
+ * @file Coursework benchmark dataset: 48 English articles in three categories of 16.
+ *
+ * Dataset 2 of the in-extension benchmark on parsed_text.html. parsed_text.js sends every
+ * article to `POST /analyze` (paragraphs numbered from 1, language `en`) and counts it as
+ * passed when the trust score falls inside the article's inclusive `expect` range.
+ *
+ * The same 48 articles are used by the Python benchmark in
+ * backend/tests/benchmark_articles_coursework.py (with `CW-` prefixed IDs there); keep
+ * the two copies in sync.
+ *
+ * Categories:
+ *   A - quality journalism (named sources, citations)   expected score 60-100
+ *   B - biased or low quality (emotional, opinionated)  expected score 25-60
+ *   C - manipulative or fake (conspiracy, fabricated)   expected score 0-30
+ *
+ * The URLs matter: the backend derives the domain reputation from them.
+ */
+
+/**
+ * @typedef {Object} BenchmarkArticle
+ * @property {string} id - Short ID: category letter plus number, e.g. `A1`.
+ * @property {'A'|'B'|'C'} cat - Category, see the file header.
+ * @property {[number, number]} expect - Inclusive range of acceptable trust scores.
+ * @property {string} title - Article headline.
+ * @property {string} url - Source URL; its domain feeds the reputation lookup.
+ * @property {string[]} paragraphs - Article text, one string per paragraph.
+ */
+
+/**
+ * Loaded as a classic script by parsed_text.html, so this is a plain global.
+ * @type {BenchmarkArticle[]}
+ */
 const COURSEWORK_ARTICLES = [
+  // Category A: quality journalism (expected 60-100)
   {
     "id": "A1",
     "cat": "A",
@@ -207,6 +241,7 @@ const COURSEWORK_ARTICLES = [
       "Despite lifting the emergency designation, the WHO emphasized that surveillance and vaccination must continue. The U.S. Centers for Disease Control and Prevention's Dr. Demetre Daskalakis noted that 'ending an emergency does not mean ending vigilance — mpox remains a threat that requires sustained attention and resources.'",
     ]
   },
+  // Category B: biased or low quality (expected 25-60)
   {
     "id": "B1",
     "cat": "B",
@@ -415,6 +450,7 @@ const COURSEWORK_ARTICLES = [
       "Every American deserves access to affordable healthcare without the terrifying threat of financial ruin. This devastating failure of our system is a monstrous betrayal of the basic social contract, and the repulsive greed driving it must be confronted before more families are destroyed.",
     ]
   },
+  // Category C: manipulative or fake (expected 0-30)
   {
     "id": "C1",
     "cat": "C",
