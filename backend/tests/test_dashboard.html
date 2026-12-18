@@ -436,6 +436,18 @@
         }
 
         /**
+         * Escapes a value for use in HTML text and in double-quoted attributes. The results
+         * file is chosen by the user, so every string taken from it goes through here.
+         *
+         * @param {*} value - Value to escape; `null` and `undefined` become an empty string.
+         * @returns {string} The escaped text.
+         */
+        function escapeHTML(value) {
+            const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+            return String(value ?? '').replace(/[&<>"']/g, ch => entities[ch]);
+        }
+
+        /**
          * Renders summary cards, classification metrics and per-category article tables.
          *
          * Only rows with status "OK" are used. The metrics repeat the logic of
@@ -538,17 +550,19 @@
             </div>`;
 
                 for (const r of articles) {
-                    const color = getScoreColor(r.trust_score);
+                    // Coerce to a number: the score also ends up in an inline style.
+                    const score = Number(r.trust_score);
+                    const color = getScoreColor(score);
                     html += `<div class="article-row">
-                <div class="article-id">${r.id}</div>
-                <div class="article-title" title="${r.title}">${r.title}</div>
-                <div class="score-cell" style="color:${color}">${r.trust_score}
-                    <div class="score-bar"><div class="score-fill" style="width:${r.trust_score}%;background:${color}"></div></div>
+                <div class="article-id">${escapeHTML(r.id)}</div>
+                <div class="article-title" title="${escapeHTML(r.title)}">${escapeHTML(r.title)}</div>
+                <div class="score-cell" style="color:${color}">${score}
+                    <div class="score-bar"><div class="score-fill" style="width:${score}%;background:${color}"></div></div>
                 </div>
                 <div class="score-cell">${r.credibility?.toFixed(1) ?? '—'}</div>
                 <div class="score-cell">${r.transparency?.toFixed(1) ?? '—'}</div>
                 <div class="score-cell">${r.objectivity?.toFixed(1) ?? '—'}</div>
-                <div class="match-cell">${r.in_range}</div>
+                <div class="match-cell">${escapeHTML(r.in_range)}</div>
             </div>`;
                 }
                 html += `</div>`;
