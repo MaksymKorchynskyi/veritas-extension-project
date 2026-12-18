@@ -1,8 +1,10 @@
-"""Агент витягу перевірюваних фактологічних тез зі статті."""
+"""Agent that extracts verifiable factual claims from an article."""
 
 from app.models.schemas import FactExtraction
 from app.services.llm.base_agent import run_agent
 
+# System prompt. The response schema is `FactExtraction`: up to five claims, each tied to
+# the paragraph it comes from.
 CLAIM_EXTRACTOR_PROMPT = """
 You are the VERITAS FactualClaimExtractor. Your primary objective is to identify and extract empirical, falsifiable claims from the provided text for subsequent verification.
 
@@ -39,5 +41,13 @@ EXTRACTION PROTOCOL
 
 
 async def extract_factual_claims(prompt: str) -> FactExtraction | None:
-    """Запускає агента витягу фактологічних тез."""
+    """Run the factual claim extraction agent.
+
+    Args:
+        prompt: Article context: today's date, source URL, headline and the article text
+            with an `[ID: n]` marker before each paragraph.
+
+    Returns:
+        Up to five extracted claims, or None if the agent failed.
+    """
     return await run_agent(prompt, CLAIM_EXTRACTOR_PROMPT, FactExtraction)

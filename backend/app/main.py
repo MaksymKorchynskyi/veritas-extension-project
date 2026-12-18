@@ -1,4 +1,9 @@
-"""Точка входу FastAPI: створення застосунку, CORS та службові маршрути."""
+"""FastAPI entry point: application factory, CORS policy and service routes.
+
+Run the development server from the `backend` directory with::
+
+    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+"""
 
 import logging
 import os
@@ -13,9 +18,11 @@ from app.services.cache import AnalysisCache
 
 logger = logging.getLogger(__name__)
 
+# Reported by `/health` and in the OpenAPI document.
 API_VERSION = "2.0.0"
 
-# Розширення браузера та локальні сторінки. Змінюється через VERITAS_CORS_ORIGIN_REGEX.
+# Allow only browser-extension origins (Chrome, Firefox) and local development pages.
+# Override with the VERITAS_CORS_ORIGIN_REGEX environment variable.
 DEFAULT_CORS_ORIGIN_REGEX = (
     r"^(chrome-extension|moz-extension)://[^/]+$|^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
 )
@@ -23,14 +30,22 @@ DEFAULT_CORS_ORIGIN_REGEX = (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Логує запуск і зупинку сервера."""
+    """Log server startup and shutdown (FastAPI lifespan handler)."""
     logger.info("Starting up VERITAS API...")
     yield
     logger.info("Shutting down VERITAS API...")
 
 
 def create_app() -> FastAPI:
-    """Створює застосунок FastAPI з CORS, кешем аналізу та маршрутами."""
+    """Build and configure the FastAPI application.
+
+    Sets up logging, attaches a process-wide `AnalysisCache` to `app.state` (routes get it
+    through the `get_cache` dependency), installs the CORS policy and registers the
+    health check and the API routes.
+
+    Returns:
+        The configured application.
+    """
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
@@ -45,6 +60,8 @@ def create_app() -> FastAPI:
     )
     application.state.analysis_cache = AnalysisCache()
 
+    # The API is stateless and uses no cookies, so credentials are disabled and only the
+    # methods and headers the extension actually sends are allowed.
     application.add_middleware(
         CORSMiddleware,
         allow_origin_regex=os.getenv("VERITAS_CORS_ORIGIN_REGEX", DEFAULT_CORS_ORIGIN_REGEX),
@@ -55,7 +72,7 @@ def create_app() -> FastAPI:
 
     @application.get("/health")
     async def health_check() -> dict[str, str]:
-        """Ендпоінт перевірки стану сервера."""
+        """Report that the service is up, with the API version."""
         return {
             "status": "ok",
             "version": API_VERSION,
@@ -67,4 +84,5 @@ def create_app() -> FastAPI:
     return application
 
 
+# Module-level instance for ASGI servers (`uvicorn app.main:app`).
 app = create_app()

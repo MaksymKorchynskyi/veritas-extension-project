@@ -1,1 +1,1 @@
-"""HTTP-маршрути API."""
+"""HTTP routes of the VERITAS API."""

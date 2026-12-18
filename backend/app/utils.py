@@ -1,4 +1,4 @@
-"""Допоміжні функції."""
+"""Shared helper functions."""
 
 import logging
 from urllib.parse import urlparse
@@ -7,10 +7,14 @@ logger = logging.getLogger(__name__)
 
 
 def get_domain(url: str) -> str:
-    """Витягує чисте ім'я домену з URL.
+    """Extract the bare domain name from a URL.
 
-    Повертає хост у нижньому регістрі без порту, облікових даних та префікса `www.`.
-    Для некоректного URL повертає порожній рядок.
+    Args:
+        url: Absolute URL of the article.
+
+    Returns:
+        The lower-cased host without port, credentials or a leading `www.`; an empty
+        string if the URL has no host or cannot be parsed.
     """
     try:
         domain = urlparse(url).hostname or ""

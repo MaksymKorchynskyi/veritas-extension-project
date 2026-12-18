@@ -1,16 +1,32 @@
-"""Pydantic-схеми: запит і відповідь API, а також структуровані виходи LLM-агентів."""
+"""Pydantic schemas: the API request and response, and structured LLM-agent outputs.
+
+The module has two groups of models:
+
+* **Agent outputs** (`VerifiableClaim` ... `DomainReputationResult`) are passed to Gemini
+  as response schemas by `app.services.llm.base_agent.run_agent`. Their class docstrings
+  and field descriptions are part of the JSON schema the model reads, so they are written
+  as short instructions to the model. Put developer notes in comments, not docstrings.
+* **API models** (`ParagraphModel` ... `AnalysisResponse`) define the HTTP contract with
+  the browser extension and appear in the OpenAPI document.
+"""
 
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+# Request size limits that reject oversized payloads before any processing starts.
 MAX_PARAGRAPHS = 2000
 MAX_PARAGRAPH_CHARS = 100_000
 MAX_HTML_CHARS = 10_000_000
 
 
+# ---------------------------------------------------------------------------------------
+# Structured outputs of the LLM agents (visible to the model, see the module docstring).
+# ---------------------------------------------------------------------------------------
+
+
 class VerifiableClaim(BaseModel):
-    """Фактологічна теза, витягнута агентом FactExtractionAgent."""
+    """A verifiable factual claim extracted from the article."""
 
     paragraph_id: int = Field(..., description="The ID of the paragraph where the claim is located")
     claim_text: str = Field(
@@ -19,7 +35,7 @@ class VerifiableClaim(BaseModel):
 
 
 class FactExtraction(BaseModel):
-    """Результат роботи агента витягу фактологічних тез."""
+    """Output of the factual claim extraction agent."""
 
     verifiable_claims: list[VerifiableClaim] = Field(
         default_factory=list,
@@ -29,7 +45,7 @@ class FactExtraction(BaseModel):
 
 
 class GeminiHighlight(BaseModel):
-    """Проблемний сегмент тексту, ідентифікований AI-агентом."""
+    """A problematic text segment identified by an AI agent."""
 
     paragraph_id: int = Field(..., description="The exact paragraph ID (from [ID: X] markers)")
     severity: Literal["warning", "risk"] = Field(
@@ -40,8 +56,10 @@ class GeminiHighlight(BaseModel):
     reason: str = Field(..., description="1-2 sentence explanation in article's language")
 
 
+# The pipeline and its logs refer to this agent as the "Judge"; its counts feed the BRS
+# formulas in app.services.scoring.
 class JudgeEvaluation(BaseModel):
-    """Результат роботи ArticleMetricsExtractor — вхідні дані для формул BRS."""
+    """Output of the ArticleMetricsExtractor: inputs for the BRS formulas."""
 
     citations_count: int = Field(..., ge=0, description="Number of verifiable named citations")
     emotional_words_count: int = Field(
@@ -64,7 +82,7 @@ class JudgeEvaluation(BaseModel):
 
 
 class QueryGenerationResult(BaseModel):
-    """Результат роботи генератора пошукових запитів."""
+    """Output of the search query generator."""
 
     english_query: str = Field(
         ..., description="Short search query (3-7 keywords in the claim's language)"
@@ -72,7 +90,7 @@ class QueryGenerationResult(BaseModel):
 
 
 class CrossReferenceResult(BaseModel):
-    """Результат роботи агента перехресної верифікації (CrossReferenceAgent)."""
+    """Output of the cross-verification agent (CrossReferenceAgent)."""
 
     status: Literal["CONFIRMED", "CONTRADICTED", "UNVERIFIED"] = Field(
         ..., description="Verdict based on search snippets vs original claim"
@@ -82,15 +100,21 @@ class CrossReferenceResult(BaseModel):
     )
 
 
+# Also built directly from the local reputation table and for neutral fallbacks.
 class DomainReputationResult(BaseModel):
-    """Результат роботи агента оцінки репутації домену (ReputationAgent)."""
+    """Output of the domain reputation agent (ReputationAgent)."""
 
     trust_index: float = Field(..., description="0.0 to 1.0 trust index for the domain")
     background_summary: str = Field(..., description="Short description of the domain's reputation")
 
 
+# ---------------------------------------------------------------------------------------
+# HTTP API contract with the browser extension.
+# ---------------------------------------------------------------------------------------
+
+
 class ParagraphModel(BaseModel):
-    """Окремий абзац, витягнутий клієнтським Readability.js."""
+    """A single article paragraph extracted on the client by Readability.js."""
 
     id: int = Field(..., description="Unique index of the paragraph")
     text: str = Field(
@@ -99,7 +123,11 @@ class ParagraphModel(BaseModel):
 
 
 class AnalysisRequest(BaseModel):
-    """Модель запиту — дані статті, розпарсені на клієнтській стороні."""
+    """Analysis request: the article as parsed by the browser extension.
+
+    Paragraph IDs are echoed back in highlights and claims, so the extension can map
+    findings to the paragraphs on the page.
+    """
 
     url: str = Field(..., max_length=2048, description="URL of the article")
     title: str = Field(..., max_length=2000, description="Article title from Readability.js")
@@ -113,7 +141,7 @@ class AnalysisRequest(BaseModel):
 
 
 class CriteriaScore(BaseModel):
-    """Індивідуальні BRS-бали для кожного критерію аналізу."""
+    """Per-criterion scores (0-100), each computed with the Beta Reputation System."""
 
     credibility: float = Field(
         ..., ge=0, le=100, description="Cross-verification-based credibility (BRS)"
@@ -125,9 +153,9 @@ class CriteriaScore(BaseModel):
 
 
 class ScoringInputs(BaseModel):
-    """Вхідні числові параметри для формул BRS.
+    """Raw inputs of the BRS formulas.
 
-    Повертаються на фронтенд для візуалізації формул.
+    Returned to the extension, which uses them to visualize how each score was computed.
     """
 
     n_confirmed: int = Field(default=0, description="Cross-verified confirmed claims count")
@@ -150,7 +178,7 @@ class ScoringInputs(BaseModel):
 
 
 class ExtractedClaimResult(BaseModel):
-    """Окрема теза, витягнута та верифікована через конвеєр."""
+    """A claim extracted from the article together with its cross-verification verdict."""
 
     paragraph_id: int = Field(..., description="Source paragraph ID")
     claim_text: str = Field(..., description="The extracted factual claim")
@@ -161,7 +189,7 @@ class ExtractedClaimResult(BaseModel):
 
 
 class Highlight(BaseModel):
-    """Highlight API-рівня для підсвічування проблем на веб-сторінці."""
+    """A paragraph-level finding that the extension highlights on the web page."""
 
     paragraph_id: int = Field(..., description="ID of the paragraph to highlight")
     severity: Literal["warning", "risk"] = Field(..., description="Severity level")
@@ -170,7 +198,11 @@ class Highlight(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    """Фінальна відповідь API з рейтингом довіри та декомпозицією."""
+    """Analysis result: the trust score with its breakdown and supporting evidence.
+
+    `scoring_inputs` is None in the neutral fallback response returned when the analysis
+    could not be completed; such responses are not cached.
+    """
 
     trust_score: float = Field(..., ge=0, le=100, description="Final BRS-weighted trust score")
     criteria: CriteriaScore = Field(..., description="Individual criterion scores")

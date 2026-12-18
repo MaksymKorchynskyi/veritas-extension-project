@@ -1,1 +1,1 @@
-"""Сервіси аналізу: конвеєр, верифікація, репутація доменів, скоринг."""
+"""Analysis services: the pipeline, cross-verification, domain reputation and scoring."""
