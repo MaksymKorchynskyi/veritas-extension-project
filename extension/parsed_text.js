@@ -161,6 +161,10 @@ const ptTranslations = {
     "found_issues": "Знайдені Проблеми",
     "ai_summary": "AI Підсумок",
     "run_all_tests": "▶ Запустити Всі Тести",
+    "detail_analysis": "Аналіз",
+    "detail_issues": "Проблеми",
+    "detail_claims": "Тези",
+    "detail_more": "...та ще {n}",
     "export_csv": "💾 Експорт CSV",
     "accuracy": "Точність",
     "avg_time": "Сер. Час",
@@ -239,6 +243,10 @@ const ptTranslations = {
     "found_issues": "Found Issues",
     "ai_summary": "AI Summary",
     "run_all_tests": "▶ Run All Tests",
+    "detail_analysis": "Analysis",
+    "detail_issues": "Issues",
+    "detail_claims": "Claims",
+    "detail_more": "...and {n} more",
     "export_csv": "💾 Export CSV",
     "accuracy": "Accuracy",
     "avg_time": "Avg Time",
@@ -503,7 +511,7 @@ if (urlParams.get('tab') === 'tests') {
   try {
     const effectiveUrl = state.url || articleUrl || '';
     let hostname = 'Unknown';
-    try { hostname = new URL(effectiveUrl).hostname.replace('www.', ''); } catch (_) { /* Keep 'Unknown' for an invalid URL. */ }
+    try { hostname = new URL(effectiveUrl).hostname.replace(/^www\./, ''); } catch (_) { /* Keep 'Unknown' for an invalid URL. */ }
 
     // Without a stored title, the source domain serves as the heading.
     const articleTitle = state.articleTitle || '';
@@ -696,7 +704,7 @@ function renderAnalysisSidebar(analysisResult, actualHighlights, prefix, content
     const nConf = si.n_confirmed || 0;
     const nContra = si.n_contradicted || 0;
     const nUnv = si.n_unverified || 0;
-    const dt = si.domain_trust || 0.5;
+    const dt = si.domain_trust ?? 0.5;
     const cit = si.citations_count || 0;
     const emo = si.emotional_words_count || 0;
     const tw = si.total_words || 0;
@@ -893,7 +901,7 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
   const nConf = si.n_confirmed || 0;
   const nContra = si.n_contradicted || 0;
   const nUnv = si.n_unverified || 0;
-  const dt = si.domain_trust || 0.5;
+  const dt = si.domain_trust ?? 0.5;
   const cit = si.citations_count || 0;
   const emo = si.emotional_words_count || 0;
   const tw = si.total_words || 0;
@@ -981,7 +989,7 @@ function renderAnalyticsDashboard(analysisResult, containerId) {
     <div class="formula-equation">
       r = <span class="val">${cit}</span> <span class="op">(citations found)</span><br>
       s = <span class="val">0</span><br>
-      a = <span class="val">0.3</span> <span class="op">(uninformative prior)</span><br>
+      a = <span class="val">0.3</span> <span class="op">(conservative prior)</span><br>
       W = <span class="val">2</span> <span class="op">(weight)</span><br>
       <span class="op">――――――――――――――――――――――</span><br>
       E = (<span class="val">${cit}</span> + 2×<span class="val">0.3</span>) / (<span class="val">${cit}</span> + 0 + 2) × 100
@@ -1975,9 +1983,8 @@ let stopTestingFlag = false;
  * - network and other HTTP errors wait 30 s and are retried;
  * - consecutive articles are 60 s apart.
  *
- * Every request counts toward the limit of five attempts. An article whose last attempt
- * throws is recorded as an error; if the last attempt ends in a quota wait instead, no
- * result is recorded for it.
+ * Every request counts toward the limit of five attempts. An article that runs out of
+ * attempts, or is interrupted by Stop, is recorded as an error with the last failure.
  *
  * @returns {Promise<void>} Resolves when the run finishes or is stopped.
  */
@@ -2035,8 +2042,11 @@ async function runAllTests() {
     let success = false;
     let attempts = 0;
     const maxAttempts = 5;
+    // Why the last attempt did not produce a score; reported if the attempts run out.
+    let lastFailure = '';
 
-    while (!success && attempts < maxAttempts) {
+    // The loop also ends when Stop is pressed during a wait, before the next request.
+    while (!success && attempts < maxAttempts && !stopTestingFlag) {
       const start = performance.now();
       try {
         attempts++;
@@ -2051,6 +2061,7 @@ async function runAllTests() {
         // Rate limited (429) or temporarily unavailable (503): back off, then try again.
         if (resp.status === 503 || resp.status === 429) {
           const waitTime = resp.status === 429 ? 120 : 20;
+          lastFailure = 'HTTP ' + resp.status;
           resEl.innerHTML = `<span class="ta-status color-yellow">Quota hit. Waiting ${waitTime}s...</span>`;
           await new Promise(r => setTimeout(r, waitTime * 1000));
           continue;
@@ -2061,12 +2072,13 @@ async function runAllTests() {
         const data = await resp.json();
         
         // Detect the backend's neutral fallback: when the metrics agent fails (typically on
-        // LLM rate limits) the backend answers 200 with all scores at 50 and an error
-        // explainer. The substring check matches the Ukrainian word for "error" in the
-        // explainer of _fallback_response() in backend/app/services/pipeline.py.
-        const isFallback = data.trust_score === 50 && data.criteria.credibility === 50 && (data.explainer || '').includes('Помилка');
+        // LLM rate limits) the backend answers 200 with all scores at 50 and no
+        // `scoring_inputs`, which every complete analysis includes (see
+        // _fallback_response() in backend/app/services/pipeline.py).
+        const isFallback = data.scoring_inputs == null;
 
         if (isFallback) {
+          lastFailure = 'AI fallback';
           resEl.innerHTML = `<span class="ta-status color-yellow">AI Limit (Fallback). Waiting 90s...</span>`;
           await new Promise(r => setTimeout(r, 90000)); // Wait 90 s before retrying.
           continue;
@@ -2102,16 +2114,26 @@ async function runAllTests() {
         // Give up on the last attempt or after Stop; otherwise wait 30 s and retry.
         if (attempts >= maxAttempts || stopTestingFlag) {
           if (row) row.className = 'test-article failed';
-          if (resEl) resEl.innerHTML = '<span class="ta-status color-red">Error</span><div class="ta-time">' + e.message.substring(0,20) + '</div>';
+          if (resEl) resEl.innerHTML = '<span class="ta-status color-red">Error</span><div class="ta-time">' + esc(e.message.substring(0,20)) + '</div>';
           testResults.push({ id: a.id, cat: a.cat, status: 'exception', error: e.message });
           success = true;
         } else {
+          lastFailure = e.message;
           if (resEl) resEl.innerHTML = `<span class="ta-status color-yellow">Retry in 30s...</span>`;
           await new Promise(r => setTimeout(r, 30000));
         }
       }
     }
     
+    // Every attempt ended in a rate-limit or fallback wait, or Stop was pressed during one:
+    // record the article as an error, so it does not stay in the "Quota hit" state.
+    if (!success) {
+      const reason = stopTestingFlag ? 'Stopped' : (lastFailure || 'No result');
+      if (row) row.className = 'test-article failed';
+      if (resEl) resEl.innerHTML = '<span class="ta-status color-red">Error</span><div class="ta-time">' + esc(reason.substring(0,20)) + '</div>';
+      testResults.push({ id: a.id, cat: a.cat, status: 'exception', error: reason });
+    }
+
     if (stopTestingFlag) break;
     
     // Pause 60 s between articles to stay within the LLM API rate limits.
@@ -2133,7 +2155,8 @@ async function runAllTests() {
 
 /**
  * Fills the expandable detail panel of a benchmark row with the criterion scores, up to three
- * highlights, up to three extracted claims (truncated to 60 characters) and the AI summary.
+ * highlights, up to three extracted claims (truncated to 60 characters) and the AI summary,
+ * labeled in the active UI language.
  *
  * @param {string} id - Benchmark article ID, e.g. `A1`.
  * @param {AnalysisResponse} data - Backend response for that article.
@@ -2143,27 +2166,30 @@ function renderDetailPanel(id, data) {
   if (!dEl) return;
   
   let dHtml = '<div class="td-grid">';
-  dHtml += '<div class="td-col"><h4>Аналіз</h4><p><b>Credibility:</b> ' + Math.round(data.criteria.credibility||0) + '</p><p><b>Transparency:</b> ' + Math.round(data.criteria.transparency||0) + '</p><p><b>Objectivity:</b> ' + Math.round(data.criteria.objectivity||0) + '</p></div>';
+  dHtml += '<div class="td-col"><h4>' + t('detail_analysis') + '</h4><p><b>' + t('cr_accuracy') + ':</b> ' + Math.round(data.criteria.credibility||0) + '</p><p><b>' + t('cr_source') + ':</b> ' + Math.round(data.criteria.transparency||0) + '</p><p><b>' + t('cr_objectivity') + ':</b> ' + Math.round(data.criteria.objectivity||0) + '</p></div>';
   
   const hlCount = (data.highlights || []).length;
-  dHtml += '<div class="td-col"><h4>Проблеми (' + hlCount + ')</h4><ul class="td-list">';
+  dHtml += '<div class="td-col"><h4>' + t('detail_issues') + ' (' + hlCount + ')</h4><ul class="td-list">';
   (data.highlights || []).slice(0,3).forEach(h => {
      dHtml += '<li><span style="color:var(--' + (h.severity==='risk'?'red':'yellow') + ')">●</span> ' + esc(h.reason || h.category) + '</li>';
   });
-  if(hlCount > 3) dHtml += '<li>...та ще ' + (hlCount-3) + '</li>';
+  if(hlCount > 3) dHtml += '<li>' + t('detail_more').replace('{n}', hlCount-3) + '</li>';
   dHtml += '</ul></div>';
 
   const clCount = (data.extracted_claims || []).length;
-  dHtml += '<div class="td-col"><h4>Тези (' + clCount + ')</h4><ul class="td-list">';
+  dHtml += '<div class="td-col"><h4>' + t('detail_claims') + ' (' + clCount + ')</h4><ul class="td-list">';
   (data.extracted_claims || []).slice(0,3).forEach(c => {
      const col = c.status === 'CONFIRMED' ? 'green' : (c.status === 'CONTRADICTED' ? 'red' : 'yellow');
-     dHtml += '<li><span style="color:var(--' + col + ')">■</span> ' + esc(c.claim_text).substring(0,60) + '...</li>';
+     // Truncate the raw text before escaping it, so an HTML entity is never cut in half.
+     const claim = c.claim_text || '';
+     const shortClaim = claim.length > 60 ? claim.substring(0, 60) + '...' : claim;
+     dHtml += '<li><span style="color:var(--' + col + ')">■</span> ' + esc(shortClaim) + '</li>';
   });
-  if(clCount > 3) dHtml += '<li>...та ще ' + (clCount-3) + '</li>';
+  if(clCount > 3) dHtml += '<li>' + t('detail_more').replace('{n}', clCount-3) + '</li>';
   dHtml += '</ul></div>';
 
   dHtml += '</div>';
-  if (data.explainer) dHtml += '<div class="td-explainer"><b>AI Підсумок:</b> ' + esc(data.explainer) + '</div>';
+  if (data.explainer) dHtml += '<div class="td-explainer"><b>' + t('ai_summary') + ':</b> ' + esc(data.explainer) + '</div>';
   dEl.innerHTML = dHtml;
 }
 
@@ -2199,17 +2225,30 @@ function showSummary() {
 }
 
 /**
- * Downloads the scored results of the last run as `veritas_test_<YYYY-MM-DD>.csv`.
+ * Formats a value as an RFC 4180 CSV field. A value containing a comma, a double quote or a
+ * line break is wrapped in double quotes, with embedded double quotes doubled, so it cannot
+ * break the row; other values are written as is.
  *
- * The `Accuracy` and `Authority` columns hold the credibility and transparency scores.
+ * @param {*} value - Field value; `null` and `undefined` become an empty field.
+ * @returns {string} The CSV field.
+ */
+function csvField(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+/**
+ * Downloads the scored results of the last run as `veritas_test_<YYYY-MM-DD>.csv`.
  * Articles that ended in an error are skipped.
  */
 function exportCSV() {
   if (!testResults.length) { alert('Run tests first!'); return; }
-  let csv = 'ID,Category,Title,Score,Expected,Pass,Elapsed_s,Accuracy,Authority,Objectivity,Highlights\n';
+  const header = ['ID', 'Category', 'Title', 'Score', 'Expected', 'Pass', 'Elapsed_s', 'Credibility', 'Transparency', 'Objectivity', 'Highlights'];
+  let csv = header.join(',') + '\n';
   for (const r of testResults) {
     if (r.score === undefined) continue;
-    csv += r.id + ',' + r.cat + ',"' + r.title + '",' + r.score + ',' + r.expected + ',' + (r.pass ? 'YES' : 'NO') + ',' + r.elapsed + ',' + r.acc + ',' + r.auth + ',' + r.obj + ',' + r.highlights + '\n';
+    const row = [r.id, r.cat, r.title, r.score, r.expected, r.pass ? 'YES' : 'NO', r.elapsed, r.acc, r.auth, r.obj, r.highlights];
+    csv += row.map(csvField).join(',') + '\n';
   }
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
